@@ -9,34 +9,28 @@ export const PRESETS = [
   {
     id: 'default',
     name: 'Discord Default',
-    icon: 'Default',
-    previewScale: 0.44,
-    previewTranslateY: 0,
-    style: 'default'
+    style: 'default',
+    // Corner radius the preset is designed around. Applied when the user picks the
+    // preset; the radius slider stays free to override it afterwards.
+    defaultBorderRadius: 50
   },
   {
     id: 'circle',
     name: 'Circle',
-    icon: 'Circle',
-    previewScale: 0.32,
-    previewTranslateY: 0,
-    style: 'circle'
+    style: 'circle',
+    defaultBorderRadius: 50
   },
   {
     id: 'actor',
     name: 'Actor',
-    icon: 'Actor',
-    previewScale: 0.3,
-    previewTranslateY: 0,
-    style: 'actor'
+    style: 'actor',
+    defaultBorderRadius: 8
   },
   {
     id: 'portrait',
     name: 'Portrait',
-    icon: 'Portrait',
-    previewScale: 0.36,
-    previewTranslateY: 0,
-    style: 'portrait'
+    style: 'portrait',
+    defaultBorderRadius: 0
   }
 ];
 

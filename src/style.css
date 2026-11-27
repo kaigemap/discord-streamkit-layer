@@ -288,9 +288,11 @@ button {
   margin: 0;
 }
 
+/* The visibility toggle carries the longest labels in the sidebar, so it gets a
+   row of its own; the two narrow controls share the row below it. */
 .settings-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: 76px auto minmax(0, 1fr);
   gap: 12px;
   align-items: end;
   padding: 12px;
@@ -307,6 +309,11 @@ button {
 
 .toolbar-item.grow {
   min-width: 0;
+  grid-column: 1 / -1;
+}
+
+.settings-toolbar .toggle-group {
+  max-width: 100%;
 }
 
 .toolbar-item.sort-item {
@@ -564,53 +571,42 @@ input[type="color"] {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+/* One reflowing grid rather than fixed-width rows: every control stays reachable
+   at any window width instead of scrolling off the right edge. */
 .property-bar {
   min-width: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--card);
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
-  overflow-x: auto;
-  overflow-y: hidden;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 12px;
+  align-items: end;
 }
 
 .property-group {
-  min-width: max-content;
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
+  display: contents;
 }
 
-.property-group + .property-group {
-  padding-left: 10px;
-  border-left: 1px solid var(--border);
+/* A control the current preset ignores stays visible but reads as unavailable,
+   so nobody drags a slider that cannot change anything. */
+.input-field.is-inactive {
+  opacity: 0.4;
+}
+
+.input-field.is-inactive input,
+.input-field.is-inactive .switch-control,
+.input-field.is-inactive .toggle-group {
+  pointer-events: none;
 }
 
 .property-bar .input-field {
   margin: 0;
 }
 
-.property-bar .input-field.compact {
-  width: 118px;
-}
-
-.property-bar .input-field.mini-control {
-  width: 118px;
-}
-
-.property-bar .input-field.layout-toggle-control {
-  width: auto;
+.property-bar .input-field {
   min-width: 0;
-}
-
-.property-bar .input-field.align-toggle-control {
   width: auto;
-}
-
-.property-bar .input-field.color-control {
-  width: 72px;
 }
 
 .property-bar .input-field label {
@@ -634,7 +630,13 @@ input[type="color"] {
 
 .property-bar input[type="color"] {
   width: 100%;
+  max-width: 140px;
   height: 28px;
+}
+
+.property-bar .toggle-group,
+.property-bar .switch-control {
+  justify-self: start;
 }
 
 .property-bar .toggle-group {
@@ -659,14 +661,17 @@ input[type="color"] {
   stroke-width: 2.1;
 }
 
+/* The three animation switches read as one set, so they share a single grid cell. */
 .property-bar .theme-animation-settings {
-  display: flex;
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  align-items: flex-end;
+  align-items: end;
 }
 
 .property-bar .theme-animation-settings .input-field {
-  width: 82px;
+  width: auto;
   margin: 0;
 }
 
@@ -1224,9 +1229,16 @@ body.overlay-active .discord-simulator {
 }
 
 @media (max-width: 680px) {
-  .sidebar-header,
+  /* The prefix field needs the full width, but the two icon groups do not:
+     stacking all three wasted most of the footer's height. */
+  /* The prefix field needs the full width, but the two icon groups do not:
+     stacking all three wasted most of the footer's height. */
   .sidebar-footer {
-    grid-template-columns: 1fr;
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+
+  .sidebar-footer .input-field.horizontal {
+    grid-column: 1 / -1;
   }
 
   .sidebar-header {
@@ -1235,10 +1247,6 @@ body.overlay-active .discord-simulator {
   }
 
   .input-field.horizontal,
-  .settings-toolbar {
-    grid-template-columns: 1fr;
-  }
-
   .property-bar {
     align-items: flex-start;
   }
@@ -1249,8 +1257,13 @@ body.overlay-active .discord-simulator {
   }
 
   .user-row-title,
-  .user-row-controls,
   .preview-control-grid {
     grid-template-columns: 1fr;
+  }
+
+  /* The five member controls still fit side by side here; giving each its own
+     full-width row made a single member taller than the screen. */
+  .user-row-controls {
+    grid-template-columns: 30px 46px minmax(0, 1fr) 30px 30px;
   }
 }

@@ -34,6 +34,12 @@ The generated CSS is intended for OBS/StreamKit use. Stability across OBS Browse
 - These reference files are not used by the current app, Vite build, or GitHub Pages output.
 - Do not delete or rewrite reference files as part of normal cleanup unless explicitly asked.
 
+## Local Scratch Files
+
+- Put throwaway, user-specific, or non-committable local files under `local/`.
+- `local/` is ignored by Git and may contain test configs, temporary exports, or private examples.
+- Do not commit files from `local/` unless the user explicitly asks to promote a specific file into the repository.
+
 ## Build And Pages
 
 - Treat `index.html` and `src/` as the editable source of truth.

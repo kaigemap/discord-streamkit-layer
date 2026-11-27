@@ -4,6 +4,9 @@ import { PRESETS } from './themes.js';
 import { translations } from './i18n.js';
 import { generateCSS } from './generator.js';
 import { createSimulator, updateSimulator, setSpeaking, toggleMetadata } from './preview.js';
+import { sanitizeAvatarUrl, sanitizePlainString, escapeHtmlAttr, getDefaultAvatarUrl, AVATAR_URL_MAX_LENGTH } from './sanitize.js';
+
+const DEFAULT_FILE_PREFIX = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
 let state = {
   users: [
@@ -26,11 +29,12 @@ let state = {
   displayedUsers: [], // For speaking simulation
   padding: 0, // Container padding
   borderRadius: 50, // Container border radius
-  backgroundColor: 'rgba(0, 0, 0, 0)', // Container background
+  backgroundColor: '#000000', // Container background colour (used when not transparent)
+  backgroundTransparent: true, // Overlay backgrounds are transparent by default
   nameBackgroundColor: 'rgba(30, 33, 36, 0.95)', // Name background
   shadowEnabled: false, // Enable/disable shadow effect
   speakingAnimations: { bounce: false, glow: false, shake: false },
-  filePrefix: new Date().toISOString().slice(0, 10).replace(/-/g, ''), // File prefix
+  filePrefix: DEFAULT_FILE_PREFIX, // File prefix
   isOverlayMode: new URLSearchParams(window.location.search).get('mode') === 'overlay',
   showMetadata: false
 };
@@ -44,13 +48,28 @@ const themeSelectorEl = document.getElementById('theme-selector');
 const simulatorEl = document.getElementById('discord-simulator');
 let currentSpeakingUserId = null;
 const DEFAULT_SPEAKING_ANIMATIONS = { bounce: false, glow: false, shake: false };
-
-function getDefaultAvatarUrl(index = 0) {
-  const colors = ['#5865f2', '#57f287', '#fee75c', '#eb459e', '#ed4245', '#4f545c'];
-  const fill = colors[index % colors.length];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="18" fill="${fill}"/><circle cx="40" cy="31" r="14" fill="#ffffff" opacity=".9"/><path d="M16 72c4-17 16-27 24-27s20 10 24 27" fill="#ffffff" opacity=".9"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
+const NUMBER_LIMITS = {
+  baseFontSize: [8, 48],
+  avatarSize: [32, 300],
+  gap: [-50, 200],
+  padding: [0, 120],
+  borderRadius: [0, 50],
+  unsetUserCount: [0, 20],
+  unsetUserPriority: [-999, 999],
+  priority: [-999, 999]
+};
+const ALLOWED_DIRECTIONS = new Set(['row', 'column']);
+const ALLOWED_WRAP = new Set(['nowrap', 'wrap']);
+const ALLOWED_JUSTIFY = new Set(['flex-start', 'center', 'flex-end']);
+const ALLOWED_LANGUAGES = new Set(Object.keys(translations));
+const MAX_IMPORTED_USERS = 50;
+const NAME_BACKGROUND_ALPHA = 0.95;
+// Controls that only reach the generated CSS for some presets. Anything not listed
+// here applies everywhere.
+const PRESET_ONLY_CONTROLS = {
+  'shadow-enabled': ['circle'],
+  'name-background-color': ['default', 'actor', 'portrait']
+};
 
 function iconSvg(name) {
   const paths = {
@@ -146,24 +165,31 @@ function setupUserManagementListeners() {
 
   // Handle Avatar Image Upload
   const avatarUploadBase = document.getElementById('avatar-upload-base');
-  let activeUploadingUserIndex = null;
+  let activeUploadingUser = null;
 
   userListEl.addEventListener('click', (e) => {
     const btn = e.target.closest('.btn-upload');
     if (btn) {
-      activeUploadingUserIndex = Number(btn.dataset.index);
+      activeUploadingUser = state.users[Number(btn.dataset.index)] || null;
       avatarUploadBase.click();
     }
   });
 
   avatarUploadBase.addEventListener('change', (e) => {
     const file = e.target.files[0];
-    if (file && Number.isInteger(activeUploadingUserIndex)) {
+    if (file && activeUploadingUser) {
       const reader = new FileReader();
       reader.onload = (event) => {
         const base64Data = event.target.result;
-        if (state.users[activeUploadingUserIndex]) {
-          state.users[activeUploadingUserIndex].avatarUrl = base64Data;
+        // Reject oversized images instead of storing data that would be silently
+        // truncated (and corrupted) by the avatar-length cap on export.
+        if (base64Data.length > AVATAR_URL_MAX_LENGTH) {
+          showNotification(translations[state.language].avatarTooLarge);
+          return;
+        }
+        // Re-check by reference: the user list may have been reordered/edited while the file was being read.
+        if (state.users.includes(activeUploadingUser)) {
+          activeUploadingUser.avatarUrl = base64Data;
           renderUserInputs();
           applyStyles();
         }
@@ -209,6 +235,10 @@ function setupToggleGroupListeners() {
     state.hideNames = !value;
     applyStyles();
   });
+  setupSwitchControl('background-transparent', () => state.backgroundTransparent, (value) => {
+    state.backgroundTransparent = value;
+    applyStyles();
+  });
 }
 
 function setupSwitchControl(id, getValue, setValue) {
@@ -236,9 +266,13 @@ function syncDualInput(id, sliderId, stateKey) {
   const input = document.getElementById(id);
   const slider = document.getElementById(sliderId);
 
-  const update = (val) => {
-    state[stateKey] = parseInt(val) || 0;
-    input.value = state[stateKey];
+  const limits = NUMBER_LIMITS[stateKey];
+
+  const update = (val, { echoToInput }) => {
+    state[stateKey] = limits ? clampNumber(val, limits[0], limits[1], state[stateKey]) : (parseInt(val) || 0);
+    if (echoToInput) {
+      input.value = state[stateKey];
+    }
     slider.value = state[stateKey];
     applyStyles();
     if (stateKey === 'unsetUserCount') {
@@ -246,8 +280,13 @@ function syncDualInput(id, sliderId, stateKey) {
     }
   };
 
-  input.addEventListener('input', (e) => update(e.target.value));
-  slider.addEventListener('input', (e) => update(e.target.value));
+  // While the field has focus, never write the clamped value back into it: doing so
+  // makes a partially typed number ("5" on the way to "50") snap to the minimum and
+  // makes the field impossible to clear and retype. Normalize on commit instead.
+  input.addEventListener('input', (e) => update(e.target.value, { echoToInput: false }));
+  input.addEventListener('change', (e) => update(e.target.value, { echoToInput: true }));
+  input.addEventListener('blur', () => { input.value = state[stateKey]; });
+  slider.addEventListener('input', (e) => update(e.target.value, { echoToInput: true }));
 }
 
 function setupInputSyncListeners() {
@@ -259,7 +298,7 @@ function setupInputSyncListeners() {
   syncDualInput('unset-count', 'unset-count-slider', 'unsetUserCount');
 
   document.getElementById('unset-priority').addEventListener('input', (e) => {
-    state.unsetUserPriority = parseInt(e.target.value) || 0;
+    state.unsetUserPriority = clampNumber(e.target.value, ...NUMBER_LIMITS.unsetUserPriority, state.unsetUserPriority);
     applyStyles();
   });
 
@@ -268,21 +307,13 @@ function setupInputSyncListeners() {
     state.filePrefix = e.target.value;
   });
 
-  // Override update to also update button
-  const originalUpdate = syncDualInput;
-  // Wait, better to add after syncDualInput
-
   document.getElementById('background-color').addEventListener('input', (e) => {
-    state.backgroundColor = e.target.value === '#000000' ? 'rgba(0, 0, 0, 0)' : e.target.value;
+    state.backgroundColor = sanitizeHexColor(e.target.value, state.backgroundColor);
     applyStyles();
   });
 
   document.getElementById('name-background-color').addEventListener('input', (e) => {
-    const hex = e.target.value;
-    const r = parseInt(hex.substring(1, 3), 16);
-    const g = parseInt(hex.substring(3, 5), 16);
-    const b = parseInt(hex.substring(5, 7), 16);
-    state.nameBackgroundColor = `rgba(${r}, ${g}, ${b}, 0.95)`;
+    state.nameBackgroundColor = hexToRgbaString(e.target.value, NAME_BACKGROUND_ALPHA) || state.nameBackgroundColor;
     applyStyles();
   });
 
@@ -328,20 +359,27 @@ function setupPaneNavigation() {
   });
 }
 
+// The prefix is free-form user input; strip path separators and other characters
+// that would produce a broken or misleading download name.
+function getSafeFilePrefix() {
+  return sanitizeFilePrefix(state.filePrefix, DEFAULT_FILE_PREFIX);
+}
+
 function getCssFilename() {
-  return state.filePrefix + '_discordpyoko.css';
+  return getSafeFilePrefix() + '_discordpyoko.css';
 }
 
 function getJsonFilename() {
-  return state.filePrefix + '_discordpyoko-setting.json';
+  return getSafeFilePrefix() + '_discordpyoko-setting.json';
 }
 
 function getBundleFilename() {
-  return state.filePrefix + '_discordpyoko.zip';
+  return getSafeFilePrefix() + '_discordpyoko.zip';
 }
 
 function getExportState() {
-  const { displayedUsers, isOverlayMode, showMetadata, themeAnimations, ...exportState } = state;
+  const cleanState = sanitizeImportedConfig(state, { maxUsers: state.users.length });
+  const { displayedUsers, isOverlayMode, showMetadata, ...exportState } = cleanState;
   return exportState;
 }
 
@@ -350,8 +388,12 @@ function downloadBlob(blob, filename) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  // Revoking synchronously can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 const crcTable = (() => {
@@ -382,11 +424,22 @@ function writeUint32(view, offset, value) {
   view.setUint32(offset, value, true);
 }
 
+function getDosDateTime(date = new Date()) {
+  const year = Math.max(1980, date.getFullYear());
+  const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
+  const dosDate = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+  return { dosDate, dosTime };
+}
+
 function createZipBlob(files) {
   const encoder = new TextEncoder();
   const localParts = [];
   const centralParts = [];
   let offset = 0;
+  // Bit 11 marks the filename as UTF-8; without it a Japanese file prefix is
+  // mojibake on Windows. A zero date/time is also invalid for some extractors.
+  const flags = 0x0800;
+  const { dosDate, dosTime } = getDosDateTime();
 
   files.forEach(file => {
     const nameBytes = encoder.encode(file.name);
@@ -397,10 +450,10 @@ function createZipBlob(files) {
     const localView = new DataView(localHeader);
     writeUint32(localView, 0, 0x04034b50);
     writeUint16(localView, 4, 20);
-    writeUint16(localView, 6, 0);
+    writeUint16(localView, 6, flags);
     writeUint16(localView, 8, 0);
-    writeUint16(localView, 10, 0);
-    writeUint16(localView, 12, 0);
+    writeUint16(localView, 10, dosTime);
+    writeUint16(localView, 12, dosDate);
     writeUint32(localView, 14, crc);
     writeUint32(localView, 18, contentBytes.length);
     writeUint32(localView, 22, contentBytes.length);
@@ -414,10 +467,10 @@ function createZipBlob(files) {
     writeUint32(centralView, 0, 0x02014b50);
     writeUint16(centralView, 4, 20);
     writeUint16(centralView, 6, 20);
-    writeUint16(centralView, 8, 0);
+    writeUint16(centralView, 8, flags);
     writeUint16(centralView, 10, 0);
-    writeUint16(centralView, 12, 0);
-    writeUint16(centralView, 14, 0);
+    writeUint16(centralView, 12, dosTime);
+    writeUint16(centralView, 14, dosDate);
     writeUint32(centralView, 16, crc);
     writeUint32(centralView, 20, contentBytes.length);
     writeUint32(centralView, 24, contentBytes.length);
@@ -481,16 +534,154 @@ function readZipTextFiles(buffer) {
 
 function importConfigText(text) {
   const config = JSON.parse(text);
-  state = { ...state, ...config };
+  state = sanitizeImportedConfig(config);
   migrateThemeId();
   migrateAnimationState();
   updateLanguageUI();
+  updateButtonTitles();
   updateUIFromState();
   renderPresetAnimationSettings();
   applyStyles();
   renderPresetSelector();
   renderUserInputs();
   showNotification(translations[state.language].loadConfig + ' OK');
+}
+
+function sanitizeImportedConfig(config, { maxUsers = MAX_IMPORTED_USERS } = {}) {
+  const incoming = config && typeof config === 'object' ? config : {};
+  const next = { ...state };
+
+  next.users = Array.isArray(incoming.users)
+    ? incoming.users.slice(0, maxUsers).map((user, index) => sanitizeUser(user, index))
+    : state.users;
+  next.baseFontSize = clampNumber(incoming.baseFontSize, ...NUMBER_LIMITS.baseFontSize, state.baseFontSize);
+  next.avatarSize = clampNumber(incoming.avatarSize, ...NUMBER_LIMITS.avatarSize, state.avatarSize);
+  next.gap = clampNumber(incoming.gap, ...NUMBER_LIMITS.gap, state.gap);
+  next.padding = clampNumber(incoming.padding, ...NUMBER_LIMITS.padding, state.padding);
+  next.borderRadius = clampNumber(incoming.borderRadius, ...NUMBER_LIMITS.borderRadius, state.borderRadius);
+  next.unsetUserCount = clampNumber(incoming.unsetUserCount, ...NUMBER_LIMITS.unsetUserCount, state.unsetUserCount);
+  next.unsetUserPriority = clampNumber(incoming.unsetUserPriority, ...NUMBER_LIMITS.unsetUserPriority, state.unsetUserPriority);
+  next.direction = ALLOWED_DIRECTIONS.has(incoming.direction) ? incoming.direction : state.direction;
+  next.wrap = ALLOWED_WRAP.has(incoming.wrap) ? incoming.wrap : state.wrap;
+  next.justifyContent = ALLOWED_JUSTIFY.has(incoming.justifyContent) ? incoming.justifyContent : state.justifyContent;
+  next.themeId = typeof incoming.themeId === 'string' ? incoming.themeId : state.themeId;
+  next.language = ALLOWED_LANGUAGES.has(incoming.language) ? incoming.language : state.language;
+  next.onlyRegistered = getBooleanValue(incoming, 'onlyRegistered', state.onlyRegistered);
+  next.hideNames = getBooleanValue(incoming, 'hideNames', state.hideNames);
+  next.defaultColor = sanitizeHexColor(incoming.defaultColor, state.defaultColor);
+  Object.assign(next, sanitizeBackground(incoming));
+  next.nameBackgroundColor = sanitizeCssColor(incoming.nameBackgroundColor, state.nameBackgroundColor);
+  next.shadowEnabled = getBooleanValue(incoming, 'shadowEnabled', state.shadowEnabled);
+  next.speakingAnimations = incoming.speakingAnimations !== undefined
+    ? sanitizeSpeakingAnimations(incoming.speakingAnimations, state.speakingAnimations)
+    : undefined;
+  next.themeAnimations = incoming.themeAnimations && typeof incoming.themeAnimations === 'object'
+    ? incoming.themeAnimations
+    : state.themeAnimations;
+  next.filePrefix = sanitizeFilePrefix(incoming.filePrefix, state.filePrefix);
+  next.displayedUsers = [];
+  next.isOverlayMode = new URLSearchParams(window.location.search).get('mode') === 'overlay';
+  next.showMetadata = getBooleanValue(incoming, 'showMetadata', state.showMetadata);
+
+  return next;
+}
+
+function sanitizeUser(user, index) {
+  const source = user && typeof user === 'object' ? user : {};
+  return {
+    id: sanitizePlainString(source.id || `${Date.now()}-${index}`, 80),
+    name: sanitizePlainString(source.name || '', 120),
+    displayName: sanitizePlainString(source.displayName || '', 120),
+    avatarUrl: sanitizeAvatarUrl(source.avatarUrl || ''),
+    color: sanitizeHexColor(source.color, getRandomColor()),
+    priority: clampNumber(source.priority, ...NUMBER_LIMITS.priority, index),
+    isHidden: Boolean(source.isHidden)
+  };
+}
+
+function clampNumber(value, min, max, fallback) {
+  const number = Number.parseInt(value, 10);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, number));
+}
+
+function getBooleanValue(source, key, fallback) {
+  return Object.prototype.hasOwnProperty.call(source, key) ? Boolean(source[key]) : fallback;
+}
+
+function sanitizeHexColor(value, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? String(value) : fallback;
+}
+
+function sanitizeCssColor(value, fallback) {
+  const color = String(value || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(color)) return color;
+  const rgba = color.match(/^rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(0|1|0?\.\d+)\s*\)$/);
+  if (!rgba) return fallback;
+  const channels = rgba.slice(1, 4).map(Number);
+  const alpha = Number(rgba[4]);
+  if (channels.some(channel => channel < 0 || channel > 255) || alpha < 0 || alpha > 1) {
+    return fallback;
+  }
+  return `rgba(${channels[0]}, ${channels[1]}, ${channels[2]}, ${alpha})`;
+}
+
+// Configs written before the transparency switch existed encoded "transparent" as
+// backgroundColor: rgba(r, g, b, 0). Split that back into colour + flag.
+function sanitizeBackground(incoming) {
+  if (Object.prototype.hasOwnProperty.call(incoming, 'backgroundTransparent')) {
+    return {
+      backgroundColor: sanitizeHexColor(incoming.backgroundColor, state.backgroundColor),
+      backgroundTransparent: Boolean(incoming.backgroundTransparent)
+    };
+  }
+
+  const color = sanitizeCssColor(incoming.backgroundColor, null);
+  if (!color) {
+    return { backgroundColor: state.backgroundColor, backgroundTransparent: state.backgroundTransparent };
+  }
+  const rgba = color.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/);
+  if (!rgba) {
+    return { backgroundColor: color, backgroundTransparent: false };
+  }
+  return {
+    backgroundColor: rgbToHex(Number(rgba[1]), Number(rgba[2]), Number(rgba[3])),
+    backgroundTransparent: Number(rgba[4]) === 0
+  };
+}
+
+function rgbToHex(r, g, b) {
+  return `#${[r, g, b].map(channel => Math.min(255, Math.max(0, channel)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function hexToRgbaString(hex, alpha) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(String(hex || ''))) return '';
+  const r = parseInt(hex.substring(1, 3), 16);
+  const g = parseInt(hex.substring(3, 5), 16);
+  const b = parseInt(hex.substring(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// Accepts the hex the colour input needs, for either a hex or an rgba() state value.
+function cssColorToHex(value, fallback) {
+  const color = String(value || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(color)) return color;
+  const rgba = color.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/);
+  return rgba ? rgbToHex(Number(rgba[1]), Number(rgba[2]), Number(rgba[3])) : fallback;
+}
+
+function sanitizeFilePrefix(value, fallback) {
+  const prefix = sanitizePlainString(value, 64).replace(/[\\/:*?"<>|]/g, '').trim();
+  return prefix || fallback;
+}
+
+function sanitizeSpeakingAnimations(value, fallback = DEFAULT_SPEAKING_ANIMATIONS) {
+  const source = value && typeof value === 'object' ? value : {};
+  return {
+    bounce: getBooleanValue(source, 'bounce', Boolean(fallback?.bounce)),
+    glow: getBooleanValue(source, 'glow', Boolean(fallback?.glow)),
+    shake: getBooleanValue(source, 'shake', Boolean(fallback?.shake))
+  };
 }
 
 function setupActionButtons() {
@@ -500,12 +691,17 @@ function setupActionButtons() {
     toggleMetadata(state.showMetadata);
   });
 
-  document.getElementById('copy-css').addEventListener('click', () => {
+  document.getElementById('copy-css').addEventListener('click', async () => {
     const css = generateCSS(state);
-    navigator.clipboard.writeText(css).then(() => {
-      const msg = translations[state.language].copiedAction || 'Copied!';
-      showNotification(msg);
-    });
+    const t = translations[state.language];
+    try {
+      await navigator.clipboard.writeText(css);
+      showNotification(t.copiedAction || 'Copied!');
+    } catch (err) {
+      // Clipboard access can be unavailable (non-secure origin, denied permission).
+      console.error('Clipboard write failed:', err);
+      showNotification(copyWithSelectionFallback(css) ? (t.copiedAction || 'Copied!') : t.copyFailed);
+    }
   });
 
   document.getElementById('save-bundle').addEventListener('click', () => {
@@ -553,6 +749,24 @@ function setupActionButtons() {
     }
     e.target.value = '';
   });
+}
+
+function copyWithSelectionFallback(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch (err) {
+    copied = false;
+  }
+  area.remove();
+  return copied;
 }
 
 function showNotification(msg) {
@@ -816,6 +1030,9 @@ function renderPresetSelector() {
 
     btn.addEventListener('click', () => {
       state.themeId = preset.id;
+      if (Number.isFinite(preset.defaultBorderRadius)) {
+        state.borderRadius = clampNumber(preset.defaultBorderRadius, ...NUMBER_LIMITS.borderRadius, state.borderRadius);
+      }
       updateUIFromState();
       document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active'));
       btn.classList.add('active');
@@ -908,15 +1125,18 @@ function renderUserInputs() {
     const escapedId = escapeHtmlAttr(userId);
     const escapedDisplayName = escapeHtmlAttr(user.displayName || '');
     const escapedAvatarUrl = escapeHtmlAttr(user.avatarUrl || '');
+    const safeAvatarPreviewUrl = escapeHtmlAttr(sanitizeAvatarUrl(user.avatarUrl) || getDefaultAvatarUrl(userId));
+    const escapedColor = escapeHtmlAttr(sanitizeHexColor(user.color, '#ffffff'));
+    const escapedPriority = escapeHtmlAttr(clampNumber(user.priority, ...NUMBER_LIMITS.priority, sortedIndex));
     const avatarPreviewId = `preview-user-${user.originalIndex}`;
     const div = document.createElement('div');
     div.className = `user-item ${user.isHidden ? 'user-item-hidden' : ''}`;
     div.innerHTML = `
       <div class="user-row-head">
-        <img src="${escapedAvatarUrl || getDefaultAvatarUrl(user.originalIndex)}" class="avatar-preview" id="${avatarPreviewId}" />
+        <img src="${safeAvatarPreviewUrl}" class="avatar-preview" id="${avatarPreviewId}" />
         <div class="user-row-title">
           <input type="text" value="${escapedId}" data-type="id" data-index="${user.originalIndex}" placeholder="${translations[state.language].userId}" title="${translations[state.language].userId}" />
-          <input type="text" value="${escapedDisplayName}" data-type="displayName" data-index="${user.originalIndex}" placeholder="表示名" title="${translations[state.language].displayName}" ${user.isHidden ? 'disabled' : ''} />
+          <input type="text" value="${escapedDisplayName}" data-type="displayName" data-index="${user.originalIndex}" placeholder="${escapeHtmlAttr(translations[state.language].displayName)}" title="${escapeHtmlAttr(translations[state.language].displayName)}" ${user.isHidden ? 'disabled' : ''} />
         </div>
         <button class="visibility-toggle ${user.isHidden ? 'hidden' : ''}" data-index="${user.originalIndex}" title="${translations[state.language].visibility}">
           ${iconSvg(user.isHidden ? 'eyeOff' : 'eye')}
@@ -924,9 +1144,9 @@ function renderUserInputs() {
       </div>
 
       <div class="user-row-controls">
-        <input type="color" value="${user.color}" data-type="color" data-index="${user.originalIndex}" title="${translations[state.language].userColor}" ${user.isHidden ? 'disabled' : ''} />
-        <input type="number" value="${user.priority ?? sortedIndex}" data-type="priority" data-index="${user.originalIndex}" placeholder="0" title="${translations[state.language].priority}" ${user.isHidden ? 'disabled' : ''} />
-        <input type="text" value="${escapedAvatarUrl}" data-type="avatarUrl" data-index="${user.originalIndex}" data-preview-id="${avatarPreviewId}" class="avatar-url-input" placeholder="画像URL" title="${translations[state.language].avatarOverride}" ${user.isHidden ? 'disabled' : ''} />
+        <input type="color" value="${escapedColor}" data-type="color" data-index="${user.originalIndex}" title="${translations[state.language].userColor}" ${user.isHidden ? 'disabled' : ''} />
+        <input type="number" value="${escapedPriority}" data-type="priority" data-index="${user.originalIndex}" placeholder="0" title="${translations[state.language].priority}" ${user.isHidden ? 'disabled' : ''} />
+        <input type="text" value="${escapedAvatarUrl}" data-type="avatarUrl" data-index="${user.originalIndex}" data-preview-id="${avatarPreviewId}" class="avatar-url-input" placeholder="${escapeHtmlAttr(translations[state.language].avatarUrlPlaceholder)}" title="${translations[state.language].avatarOverride}" ${user.isHidden ? 'disabled' : ''} />
         <button class="btn-upload" data-index="${user.originalIndex}" title="Upload Image" ${user.isHidden ? 'disabled' : ''}>
           ${iconSvg('image')}
         </button>
@@ -945,26 +1165,31 @@ function renderUserInputs() {
       const userIndex = Number(e.target.dataset.index);
       if (!Number.isInteger(userIndex) || !state.users[userIndex]) return;
       let value = e.target.value;
-      
+
       if (type === 'priority') {
-        value = parseInt(value) || 0;
+        value = clampNumber(value, ...NUMBER_LIMITS.priority, 0);
+      } else if (type === 'id' || type === 'displayName') {
+        value = sanitizePlainString(value, type === 'id' ? 80 : 120);
+      } else if (type === 'avatarUrl') {
+        value = sanitizePlainString(value, AVATAR_URL_MAX_LENGTH);
       }
-      
+
       state.users[userIndex][type] = value;
       
       // Real-time preview update for Avatar URL
       if (type === 'avatarUrl') {
         const preview = document.getElementById(e.target.dataset.previewId);
-        if (preview) preview.src = value || getDefaultAvatarUrl(userIndex);
+        if (preview) preview.src = sanitizeAvatarUrl(value) || getDefaultAvatarUrl(state.users[userIndex].id);
       }
-      
-      // If priority changed, we might want to re-render to show new order
-      if (type === 'priority') {
-        renderUserInputs();
-      }
-      
+
       applyStyles();
     });
+  });
+
+  // Reordering the list rebuilds the DOM, so only do it once the value is committed;
+  // doing it on every keystroke drops focus after the first character.
+  userListEl.querySelectorAll('input[data-type="priority"]').forEach(input => {
+    input.addEventListener('change', () => renderUserInputs());
   });
 
   userListEl.querySelectorAll('.remove-user').forEach(span => {
@@ -990,14 +1215,6 @@ function renderUserInputs() {
   });
 }
 
-function escapeHtmlAttr(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
 function updateLanguageUI() {
   const t = translations[state.language];
   document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -1012,6 +1229,8 @@ function updateLanguageUI() {
     }
   });
 
+  updateUnsetLabel();
+
   // Special case for alert
   window.copiedMessage = t.copiedAction;
 }
@@ -1022,6 +1241,8 @@ function updateButtonTitles() {
   document.getElementById('save-bundle').title = t.saveBundle;
   document.getElementById('import-json-btn').title = t.loadConfig;
   document.getElementById('download-offline-app').title = t.offlineDownload;
+  document.querySelector('#unlisted-toggle-group [data-value="show"]').title = t.unlistedShowHint;
+  document.querySelector('#unlisted-toggle-group [data-value="hide"]').title = t.unlistedHideHint;
   document.querySelector('#layout-direction-group [data-value="row"]').title = t.directionRow;
   document.querySelector('#layout-direction-group [data-value="column"]').title = t.directionColumn;
   document.querySelector('#layout-wrap-group [data-value="nowrap"]').title = t.wrapOff;
@@ -1031,10 +1252,36 @@ function updateButtonTitles() {
   document.querySelector('#layout-align-group [data-value="flex-end"]').title = t.alignEnd;
 }
 
+// Dim the controls the current preset (or another setting) makes a no-op, so the
+// property bar never offers a slider that cannot change the output.
+function updateControlAvailability() {
+  const preset = PRESETS.find(item => item.id === state.themeId);
+  const style = preset?.style || 'default';
+
+  Object.entries(PRESET_ONLY_CONTROLS).forEach(([id, styles]) => {
+    setControlInactive(id, !styles.includes(style));
+  });
+  setControlInactive('background-color', state.backgroundTransparent);
+  setControlInactive('name-background-color', state.hideNames || !PRESET_ONLY_CONTROLS['name-background-color'].includes(style));
+}
+
+function setControlInactive(id, isInactive) {
+  const control = document.getElementById(id);
+  const field = control?.closest('.input-field');
+  if (!field) return;
+  field.classList.toggle('is-inactive', Boolean(isInactive));
+  if (control.tagName === 'INPUT') {
+    control.disabled = Boolean(isInactive);
+  } else {
+    control.setAttribute('aria-disabled', String(Boolean(isInactive)));
+  }
+}
+
 function updateUnsetLabel() {
   const label = document.querySelector('label[for="unset-count"]');
   if (label) {
-    label.textContent = `Unset User Count (${state.unsetUserCount})`;
+    const t = translations[state.language];
+    label.textContent = `${t.unsetCount} (${state.unsetUserCount})`;
   }
 }
 
@@ -1074,9 +1321,17 @@ function updateUIFromState() {
   syncSwitchState('shadow-enabled', state.shadowEnabled);
   syncSwitchState('show-names', !state.hideNames);
   
-  // Sync Default Color
+  // Sync Colors
   const defColorInput = document.getElementById('default-color');
   if (defColorInput) defColorInput.value = state.defaultColor || '#ffffff';
+
+  const bgColorInput = document.getElementById('background-color');
+  if (bgColorInput) bgColorInput.value = cssColorToHex(state.backgroundColor, '#000000');
+
+  const nameBgColorInput = document.getElementById('name-background-color');
+  if (nameBgColorInput) nameBgColorInput.value = cssColorToHex(state.nameBackgroundColor, '#1e2024');
+
+  syncSwitchState('background-transparent', state.backgroundTransparent);
 
   // Sync Unlisted Visibility Toggle Group
   const toggleGroup = document.getElementById('unlisted-toggle-group');
@@ -1120,27 +1375,17 @@ function applyStyles() {
   state.displayedUsers = displayedUsers;
 
   const css = generateCSS(state);
+  // The live preview shares this page, so outside overlay mode the body reset
+  // (margin/overflow/transparent background) must not be applied to the editor.
+  const previewCss = state.isOverlayMode ? css : generateCSS(state, { includeBodyReset: false });
+
   let styleEl = document.getElementById('generated-styles');
   if (!styleEl) {
     styleEl = document.createElement('style');
     styleEl.id = 'generated-styles';
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = css;
-
-  // Also apply to preview simulator
-  let previewStyleEl = document.getElementById('preview-styles');
-  if (!previewStyleEl) {
-    previewStyleEl = document.createElement('style');
-    previewStyleEl.id = 'preview-styles';
-    const simulator = document.getElementById('discord-simulator');
-    if (simulator) {
-      simulator.appendChild(previewStyleEl);
-    }
-  }
-  if (previewStyleEl) {
-    previewStyleEl.textContent = css;
-  }
+  styleEl.textContent = previewCss;
 
   const cssOutput = document.getElementById('css-output');
   if (cssOutput) {
@@ -1149,6 +1394,7 @@ function applyStyles() {
 
   // Update simulator with displayed users
   updateSimulator(displayedUsers, state);
+  updateControlAvailability();
   toggleMetadata(state.showMetadata);
   if (currentSpeakingUserId) {
     setSpeaking(currentSpeakingUserId, true);

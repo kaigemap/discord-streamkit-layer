@@ -2,6 +2,8 @@
  * Discord Simulator Logic
  */
 
+import { sanitizeAvatarUrl, escapeHtmlAttr, getDefaultAvatarUrl } from './sanitize.js';
+
 export function createSimulator(container) {
   container.innerHTML = `
     <div class="Voice_voiceContainer voice_container">
@@ -12,13 +14,6 @@ export function createSimulator(container) {
   `;
 }
 
-function getDefaultAvatarUrl(index = 0) {
-  const colors = ['#5865f2', '#57f287', '#fee75c', '#eb459e', '#ed4245', '#4f545c'];
-  const fill = colors[index % colors.length];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="18" fill="${fill}"/><circle cx="40" cy="31" r="14" fill="#ffffff" opacity=".9"/><path d="M16 72c4-17 16-27 24-27s20 10 24 27" fill="#ffffff" opacity=".9"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
-
 export function updateSimulator(users) {
   const list = document.getElementById('simulator-list');
   if (!list) return;
@@ -26,9 +21,10 @@ export function updateSimulator(users) {
   list.innerHTML = users.map((user, index) => {
     const defaultName = user.name || `User ${index + 1}`;
     const displayName = user.displayName && user.displayName.trim() !== '' ? user.displayName : defaultName;
-    const avatarSrc = user.avatarUrl
-      ? (user.avatarUrl.includes('#id=') ? user.avatarUrl : `${user.avatarUrl}#id=${user.id}`)
-      : `${getDefaultAvatarUrl(index)}#id=${user.id}`;
+    const safeAvatarUrl = sanitizeAvatarUrl(user.avatarUrl);
+    const avatarSrc = safeAvatarUrl
+      ? (safeAvatarUrl.includes('#id=') ? safeAvatarUrl : `${safeAvatarUrl}#id=${user.id}`)
+      : `${getDefaultAvatarUrl(user.id)}#id=${user.id}`;
     return `
       <li class="Voice_voiceState voice_state" data-userid="${escapeHtmlAttr(user.id)}">
         <span class="metadata">${escapeHtmlText(user.id)}</span>
@@ -55,14 +51,6 @@ export function setSpeaking(userId, isSpeaking) {
       }
     }
   }
-}
-
-function escapeHtmlAttr(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }
 
 function escapeHtmlText(value) {

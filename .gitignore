@@ -11,6 +11,7 @@ dist/
 
 # Development files
 test-output.css
+local/
 BACKLOG.md
 
 # Temporary files

@@ -66,7 +66,7 @@
                 </button>
               </div>
               <div id="unset-users-control" class="inline-panel">
-                <label for="unset-count" class="mini-label">Unset User Count</label>
+                <label for="unset-count" class="mini-label">Unset Member Count</label>
                 <div class="dual-input">
                   <input type="range" id="unset-count-slider" min="0" max="20" value="3" />
                   <input type="number" id="unset-count" value="3" min="0" max="20" />
@@ -85,12 +85,12 @@
                   <label class="mini-label" data-i18n="unlistedMembers">Unlisted</label>
                   <div class="toggle-group" id="unlisted-toggle-group">
                     <button type="button" class="toggle-btn active" data-value="show" data-i18n="unlistedShow">Show</button>
-                    <button type="button" class="toggle-btn" data-value="hide" data-i18n="unlistedHide">Hide (Whitelist)</button>
+                    <button type="button" class="toggle-btn" data-value="hide" data-i18n="unlistedHide">Hide</button>
                   </div>
                 </div>
                 <div class="toolbar-item sort-item">
                   <label for="unset-priority" class="mini-label" data-i18n="unsetPriority">Unset Sort</label>
-                  <input type="number" id="unset-priority" value="100" />
+                  <input type="number" id="unset-priority" value="100" min="-999" max="999" />
                 </div>
                 <div class="toolbar-item">
                   <label class="mini-label" data-i18n="defaultColor">Color</label>
@@ -107,7 +107,7 @@
             <section class="pane-panel" data-pane="output">
               <div class="pane-section-heading">
                 <div class="inner-group-title" data-i18n="groupCss">CSS Output</div>
-                <button id="copy-css" class="btn-icon" title="Copy CSS">
+                <button id="copy-css" class="btn-icon" title="Copy CSS" aria-label="Copy CSS">
                   <svg class="app-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="10" height="10" rx="2"/><path d="M5 15V7a2 2 0 0 1 2-2h8"/></svg>
                 </button>
               </div>
@@ -118,13 +118,13 @@
 
         <footer class="sidebar-footer">
           <div class="input-field horizontal">
-            <label for="file-prefix">File Prefix</label>
+            <label for="file-prefix" data-i18n="filePrefix">File Prefix</label>
             <input type="text" id="file-prefix" value="20260109" />
           </div>
           <div class="footer-group">
             <div class="footer-group-label" data-i18n="labelSave">Save</div>
             <div class="footer-row-icons">
-              <button id="save-bundle" class="btn-icon" title="Save CSS + Settings">
+              <button id="save-bundle" class="btn-icon" title="Save CSS + Settings" aria-label="Save CSS + Settings">
                 <svg class="app-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 20h14"/></svg>
               </button>
             </div>
@@ -133,7 +133,7 @@
           <div class="footer-group">
             <div class="footer-group-label" data-i18n="labelLoad">Load</div>
             <div class="footer-row-icons">
-              <button id="import-json-btn" class="btn-icon" title="Load .json">
+              <button id="import-json-btn" class="btn-icon" title="Load .json" aria-label="Load .json">
                 <svg class="app-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="m8 14 4-4 4 4"/><path d="M5 4h14"/></svg>
               </button>
             </div>
@@ -169,8 +169,8 @@
             <div class="input-field compact">
               <label for="container-padding" data-i18n="containerPadding">Container Padding</label>
               <div class="dual-input">
-                <input type="range" id="container-padding-slider" min="0" max="100" value="20" />
-                <input type="number" id="container-padding" value="20" min="0" max="100" />
+                <input type="range" id="container-padding-slider" min="0" max="120" value="20" />
+                <input type="number" id="container-padding" value="20" min="0" max="120" />
               </div>
             </div>
           </div>
@@ -184,7 +184,7 @@
               </div>
             </div>
             <div class="input-field mini-control layout-toggle-control">
-              <label for="layout-direction" data-i18n="direction">Dir</label>
+              <label for="layout-direction-group" data-i18n="direction">Dir</label>
               <div class="toggle-group" id="layout-direction-group">
                 <button type="button" class="toggle-btn icon-toggle active" data-value="row" title="Horizontal">
                   <svg class="app-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="7" width="6" height="10" rx="1.5"/><rect x="14" y="7" width="6" height="10" rx="1.5"/></svg>
@@ -195,7 +195,7 @@
               </div>
             </div>
             <div class="input-field mini-control layout-toggle-control">
-              <label for="layout-wrap" data-i18n="wrap">Wrap</label>
+              <label for="layout-wrap-group" data-i18n="wrap">Wrap</label>
               <div class="toggle-group" id="layout-wrap-group">
                 <button type="button" class="toggle-btn icon-toggle active" data-value="nowrap" title="No Wrap">
                   <svg class="app-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h16"/><path d="M4 12h16"/><path d="M4 16h10"/><path d="m17 14 3 3"/><path d="m20 14-3 3"/></svg>
@@ -206,7 +206,7 @@
               </div>
             </div>
             <div class="input-field mini-control layout-toggle-control align-toggle-control">
-              <label for="layout-align" data-i18n="alignment">Align</label>
+              <label for="layout-align-group" data-i18n="alignment">Align</label>
               <div class="toggle-group" id="layout-align-group">
                 <button type="button" class="toggle-btn icon-toggle active" data-value="flex-start" title="Start">
                   <svg class="app-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4v16"/><rect x="9" y="7" width="10" height="4" rx="1"/><rect x="9" y="13" width="7" height="4" rx="1"/></svg>
@@ -222,6 +222,12 @@
             <div class="input-field mini-control color-control">
               <label for="background-color" data-i18n="backgroundColor">Background Color</label>
               <input type="color" id="background-color" value="#000000" />
+            </div>
+            <div class="input-field mini-control">
+              <label for="background-transparent" data-i18n="transparentBackground">Transparent</label>
+              <button id="background-transparent" class="switch-control compact-switch" type="button" role="switch" aria-checked="true">
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </button>
             </div>
             <div class="input-field mini-control color-control">
               <label for="name-background-color" data-i18n="nameBackgroundColor">Name Background</label>

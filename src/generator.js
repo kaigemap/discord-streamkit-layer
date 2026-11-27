@@ -1,4 +1,5 @@
 import { THEMES } from './themes.js';
+import { sanitizeAvatarUrl } from './sanitize.js';
 
 const VOICE_LIST = 'ul[class*="Voice_voiceStates"]';
 const VOICE_STATE = 'li[class*="Voice_voiceState"]';
@@ -8,7 +9,8 @@ const USER = 'div[class*="Voice_user"]';
 const NAME = 'span[class*="Voice_name"]';
 const DEFAULT_SPEAKING_ANIMATIONS = { bounce: false, glow: false, shake: false };
 
-export function generateCSS(config) {
+export function generateCSS(config, options = {}) {
+  const { includeBodyReset = true } = options;
   const {
     users,
     baseFontSize = 14,
@@ -23,6 +25,7 @@ export function generateCSS(config) {
     padding = 20,
     borderRadius = 0,
     backgroundColor = 'rgba(0, 0, 0, 0)',
+    backgroundTransparent = false,
     nameBackgroundColor = 'rgba(30, 33, 36, 0.95)',
     shadowEnabled = true,
     speakingAnimations: configSpeakingAnimations,
@@ -31,6 +34,7 @@ export function generateCSS(config) {
 
   const theme = THEMES.find(t => t.id === themeId) || THEMES[0];
   const style = theme.style || 'default';
+  const containerBackground = backgroundTransparent ? 'rgba(0, 0, 0, 0)' : backgroundColor;
   const avatarBorderRadius = borderRadius >= 50 ? '999px' : `${borderRadius}px`;
   const defaultColorRgba = hexToRgba(defaultColor, 0.4);
   const speakingAnimations = {
@@ -51,7 +55,7 @@ export function generateCSS(config) {
     padding,
     borderRadius,
     avatarBorderRadius,
-    backgroundColor,
+    backgroundColor: containerBackground,
     nameBackgroundColor,
     shadowEnabled,
     speakingAnimations,
@@ -61,6 +65,7 @@ export function generateCSS(config) {
   const blocks = [
     `/* --- Discord StreamKit Overlay Generated CSS --- */`,
     `/* Preset: ${theme.name} */`,
+    includeBodyReset ? getBodyResetLayer() : '',
     getBaseLayer(context),
     getPresetLayer(context),
     getUnregisteredOrderLayer(config),
@@ -73,14 +78,19 @@ export function generateCSS(config) {
   return blocks.join('\n\n').trim();
 }
 
-function getBaseLayer(context) {
+// Only meaningful in an OBS browser source. The editor injects the generated CSS
+// into its own page for the live preview, where this rule would break app scrolling,
+// so it is emitted separately and skipped there.
+function getBodyResetLayer() {
   return `body {
   background-color: rgba(0, 0, 0, 0);
   margin: 0;
   overflow: hidden;
+}`;
 }
 
-:root {
+function getBaseLayer(context) {
+  return `:root {
   --user-color: ${context.defaultColor} !important;
   --user-color-alpha: ${context.defaultColorRgba} !important;
   --avatar-size: ${context.avatarSize}px !important;
@@ -94,10 +104,6 @@ function getBaseLayer(context) {
 }
 
 function getPresetLayer(context) {
-  if (context.style === 'default') {
-    return getDefaultSpeakingLayer(context);
-  }
-
   const layers = [
     getLayoutLayer(context),
     getVisualLayer(context)
@@ -106,14 +112,25 @@ function getPresetLayer(context) {
   return layers.join('\n\n');
 }
 
-function getDefaultSpeakingLayer(context) {
-  if (!hasEnabledAnimation(context.speakingAnimations)) {
-    return '';
-  }
+// Keeps StreamKit's stock look (avatar left, name right) but lets the shared size,
+// radius and colour controls reach it instead of being silently ignored.
+function getDefaultLayer(context) {
+  const animation = getSpeakingAnimationValue(context.speakingAnimations);
+  return `${AVATAR} {
+  width: var(--avatar-size) !important;
+  height: var(--avatar-size) !important;
+  object-fit: cover !important;
+  border-radius: var(--avatar-border-radius) !important;
+}
 
-  return `${VOICE_STATE}.wrapper_speaking ${AVATAR},
+${NAME} {
+  font-size: var(--base-font-size) !important;
+  background-color: var(--name-background-color) !important;
+}
+
+${VOICE_STATE}.wrapper_speaking ${AVATAR},
 ${VOICE_STATE} ${AVATAR_SPEAKING} {
-  ${getSpeakingAnimationValue(context.speakingAnimations)}
+  ${animation}
 }`;
 }
 
@@ -146,6 +163,7 @@ function getLayoutLayer(context) {
 
 function getVisualLayer(context) {
   const variants = {
+    default: getDefaultLayer,
     circle: getCircleLayer,
     actor: getActorLayer,
     portrait: getPortraitLayer
@@ -386,6 +404,7 @@ function getUserLayer(user, index, config, context) {
   const displayNameCss = escapeCssString(displayName);
   const displayNameComment = escapeCssComment(displayName);
   const colorRGBA = hexToRgba(user.color, 0.4);
+  const avatarUrl = sanitizeAvatarUrl(user.avatarUrl);
 
   if (user.isHidden) {
     return `/* User ${displayNameComment}: hidden */
@@ -398,7 +417,7 @@ ${buildUserRule(userSelector, userSelectorFallback, 'display: none !important;')
     buildUserRule(userSelector, userSelectorFallback, `order: ${user.priority ?? index} !important;`),
     config.onlyRegistered ? buildUserRule(userSelector, userSelectorFallback, `display: ${getVisibleVoiceStateDisplay(context.style)} !important;`) : '',
     hasCustomName ? getUserNameOverride(nameSelector, nameFallback, displayNameCss) : '',
-    user.avatarUrl ? getAvatarOverride(avatarSelector, avatarFallback, user.avatarUrl, userId) : '',
+    avatarUrl ? getAvatarOverride(avatarSelector, avatarFallback, avatarUrl, userId) : '',
     getUserVisualLayer(userSelector, userSelectorFallback, avatarSelector, avatarFallback, user, context)
   ].filter(Boolean);
 
