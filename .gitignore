@@ -17,3 +17,5 @@ BACKLOG.md
 # Temporary files
 *.log
 *.tmp
+.test-build/
+.offline-build/

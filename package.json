@@ -1,5 +1,5 @@
 {
-  "name": "discord-streamkit-layer",
+  "name": "discordpyoko",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -10,10 +10,15 @@
     "build:offline": "node scripts/build-offline.js",
     "preview": "vite preview",
     "deploy": "npm run build && gh-pages -d docs",
-    "bundle-offline": "npm run build:offline"
+    "bundle-offline": "npm run build:offline",
+    "check": "tsc --noEmit",
+    "icons": "node scripts/gen-icons.mjs",
+    "test": "esbuild test/css.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.test-build/css.test.mjs && node .test-build/css.test.mjs"
   },
   "devDependencies": {
+    "@material-symbols/svg-400": "^0.49.0",
     "gh-pages": "^6.3.0",
+    "typescript": "^5.9.3",
     "vite": "^5.0.0"
   }
 }

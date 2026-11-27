@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -144,12 +145,23 @@ function inlineOfflineAssets() {
   const jsPath = join(offlineDir, 'assets', 'index.js');
   const css = readFileSync(cssPath, 'utf8');
   const js = readFileSync(jsPath, 'utf8').replaceAll('</script', '<\\/script');
-  const html = readFileSync(htmlPath, 'utf8')
-    .replace(/<script type="module" crossorigin src="\.\/assets\/index\.js"><\/script>/, `<script type="module">\n${js}\n</script>`)
-    .replace(/<link rel="stylesheet" crossorigin href="\.\/assets\/index\.css">/, `<style>\n${css}\n</style>`);
+  const inlineScript = `<script type="module">\n${js}\n</script>`;
+  // file:// で開くので、CSP の script-src にはインラインのスクリプトのハッシュだけを追加する
+  const hash = createHash('sha256').update(`\n${js}\n`).digest('base64');
+  const original = readFileSync(htmlPath, 'utf8');
+  const html = original
+    .replace(/<script type="module" crossorigin src="\.\/assets\/index\.js"><\/script>/, () => inlineScript)
+    .replace(/<link rel="stylesheet" crossorigin href="\.\/assets\/index\.css">/, () => `<style>\n${css}\n</style>`)
+    .replace("script-src 'self'", `script-src 'self' 'sha256-${hash}'`);
+
+  if (!html.includes(inlineScript) || !html.includes(`'sha256-${hash}'`) || html.includes('./assets/index.')) {
+    console.error('Failed to inline assets into the offline HTML.');
+    process.exit(1);
+  }
 
   writeFileSync(htmlPath, html);
   rmSync(join(offlineDir, 'assets'), { recursive: true, force: true });
+  rmSync(join(offlineDir, '_headers'), { force: true });
 }
 
 if (!existsSync(viteBin)) {
@@ -161,7 +173,8 @@ rmSync(offlineDir, { recursive: true, force: true });
 runViteBuild({});
 runViteBuild({
   VITE_BASE_PATH: './',
-  VITE_OUT_DIR: '.offline-build'
+  VITE_OUT_DIR: '.offline-build',
+  VITE_OFFLINE: '1'
 });
 
 inlineOfflineAssets();

@@ -22,7 +22,8 @@ The generated CSS is intended for OBS/StreamKit use. Stability across OBS Browse
 
 - Plain CSS is preferred. Keep app styling in `src/style.css` unless there is a clear reason to split files.
 - Do not add UI libraries unless explicitly requested.
-- Keep JavaScript modular in the existing `src/` files and avoid broad rewrites of CSS generation logic when changing UI.
+- The app is TypeScript (Vite) under `src/`: `state/`, `css/` (generation, one file per preset), `preview/`, `ui/`, `i18n/`. Keep UI changes separate from CSS generation logic, and run `npm run check` and `npm run test` after changes.
+- Visible text lives only in `src/i18n/` (ja/en). Do not use `innerHTML` (Trusted Types CSP); build DOM with `createElement`/`textContent`.
 - Avoid inline styles in generated app DOM where a CSS class would be clearer. Generated overlay simulation markup may mirror StreamKit inline defaults when useful.
 - Escape user-provided values before inserting them into HTML or generated CSS. User IDs, display names, and avatar URLs can contain characters that break selectors or strings.
 - Prefer `data-userid` selectors for generated CSS when targeting users. `:has()` may be used only as a progressive fallback inside `@supports selector(:has(*))`, because OBS Browser Source/CEF versions can vary.
