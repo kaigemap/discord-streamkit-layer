@@ -4,24 +4,34 @@ import { t } from '../i18n';
 import { PreviewFrame } from '../preview/frame';
 import { buildPreviewModel, previewTargets } from '../preview/model';
 import type { AppContext } from './context';
-import { segment } from './controls';
-import { h, icon, iconButton } from './dom';
+import { h, icon } from './dom';
+import { chip, iconButton, segmented, setChipPressed, type SegmentedPart } from './parts';
 
 export class PreviewPane {
+  /** プレビュー全体の枠（スマホでは、下の Dock の分を空ける） */
   readonly element: HTMLElement;
+  /** Dock のシートが開くと縮める箱（ステージ） */
+  readonly fit: HTMLElement;
   private frame: PreviewFrame;
   private stage: HTMLElement;
   private toolbar: HTMLElement;
   private empty: HTMLElement;
   private ctx: AppContext;
+  private bg: SegmentedPart<PreviewBg> | null = null;
+  /** プレビューの空いたところを押したとき（スマホで Dock のシートを閉じる） */
+  onBackgroundTap: (() => void) | null = null;
 
   constructor(ctx: AppContext) {
     this.ctx = ctx;
-    this.frame = new PreviewFrame(key => this.toggleSpeaking(key));
+    this.frame = new PreviewFrame(
+      key => this.toggleSpeaking(key),
+      () => this.onBackgroundTap?.()
+    );
     this.empty = h('div', { class: 'preview-empty' }, t('previewEmpty'));
     this.stage = h('div', { class: 'stage' }, this.frame.iframe, this.empty);
     this.toolbar = h('div', { class: 'preview-toolbar' });
-    this.element = h('section', { class: 'preview-pane' }, this.toolbar, this.stage);
+    this.fit = h('div', { class: 'pane-fit' }, this.stage);
+    this.element = h('section', { class: 'visual' }, h('div', { class: 'pane-top' }, this.toolbar), this.fit);
     this.renderToolbar();
   }
 
@@ -40,56 +50,45 @@ export class PreviewPane {
     const { store } = this.ctx;
     const ui = store.ui;
 
-    const bg = segment<PreviewBg>(
-      [
-        { value: 'checker', icon: 'grid_on', tip: t('bgChecker') },
-        { value: 'dark', icon: 'dark_mode', tip: t('bgDark') },
-        { value: 'light', icon: 'light_mode', tip: t('bgLight') }
+    this.bg = segmented<PreviewBg>({
+      options: [
+        { value: 'checker', icon: 'grid_on', label: t('bgChecker') },
+        { value: 'dark', icon: 'dark_mode', label: t('bgDark') },
+        { value: 'light', icon: 'light_mode', label: t('bgLight') }
       ],
-      ui.bg,
-      v => store.setUi(u => (u.bg = v)),
-      t('previewBg')
-    );
+      value: ui.bg,
+      onChange: v => store.setUi(u => (u.bg = v)),
+      label: t('previewBg'),
+      iconOnly: true
+    });
 
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': t('speakingLabel') });
     for (const target of previewTargets(store.settings, ui)) {
-      chips.append(
-        h('button', {
-          type: 'button',
-          class: 'chip',
-          'data-key': target.key,
-          'aria-pressed': String(ui.speaking.includes(target.key)),
-          onclick: () => this.toggleSpeaking(target.key)
-        }, h('span', { class: 'chip-text' }, target.label))
-      );
+      const el = chip(target.label, ui.speaking.includes(target.key), () => this.toggleSpeaking(target.key));
+      el.dataset.key = target.key;
+      chips.append(el);
     }
 
-    const guests = h('div', { class: 'stepper' },
+    const guests = h(
+      'div',
+      { class: 'stepper' },
       icon('group'),
-      iconButton('remove', {
-        tip: t('guestsLess'),
-        tipPos: 'end',
+      iconButton({
+        icon: 'remove',
+        label: t('guestsLess'),
         disabled: ui.guests <= LIMITS.guests[0],
-        onClick: () => {
-          store.setUi(u => (u.guests = Math.max(LIMITS.guests[0], u.guests - 1)), 'structure');
-        }
+        onClick: () => store.setUi(u => (u.guests = Math.max(LIMITS.guests[0], u.guests - 1)), 'structure')
       }),
       h('span', { class: 'stepper-n' }, String(ui.guests)),
-      iconButton('add', {
-        tip: t('guestsMore'),
-        tipPos: 'end',
+      iconButton({
+        icon: 'add',
+        label: t('guestsMore'),
         disabled: ui.guests >= LIMITS.guests[1],
-        onClick: () => {
-          store.setUi(u => (u.guests = Math.min(LIMITS.guests[1], u.guests + 1)), 'structure');
-        }
+        onClick: () => store.setUi(u => (u.guests = Math.min(LIMITS.guests[1], u.guests + 1)), 'structure')
       })
     );
 
-    this.toolbar.replaceChildren(
-      bg,
-      h('div', { class: 'speaking-group' }, icon('record_voice_over'), chips),
-      guests
-    );
+    this.toolbar.replaceChildren(this.bg.el, h('div', { class: 'toolbar-gap' }), guests, h('div', { class: 'speaking-group' }, icon('record_voice_over'), chips));
   }
 
   /** 設定が変わったときに、プレビューの絵とツールバーの状態を更新する */
@@ -99,11 +98,7 @@ export class PreviewPane {
     const model = buildPreviewModel(store.settings, store.ui, css);
     this.frame.render(model);
     this.empty.hidden = model.members.length > 0;
-    this.toolbar.querySelectorAll<HTMLElement>('.chip').forEach(chip => {
-      chip.setAttribute('aria-pressed', String(store.ui.speaking.includes(chip.dataset.key ?? '')));
-    });
-    this.toolbar.querySelectorAll<HTMLElement>('.seg-btn').forEach((btn, i) => {
-      btn.setAttribute('aria-pressed', String(['checker', 'dark', 'light'][i] === store.ui.bg));
-    });
+    this.toolbar.querySelectorAll<HTMLElement>('.chip').forEach(el => setChipPressed(el, store.ui.speaking.includes(el.dataset.key ?? '')));
+    this.bg?.set(store.ui.bg);
   }
 }

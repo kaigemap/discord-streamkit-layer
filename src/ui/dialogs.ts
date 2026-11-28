@@ -1,95 +1,86 @@
 import { parseStreamKitUrl } from '../state/streamkit-url';
 import type { Store } from '../state/store';
-import { t, tList } from '../i18n';
+import { LANG_NAMES, getLang, setLang, t, tList, type Lang } from '../i18n';
+import { THEME_CHOICES, loadTheme, saveTheme, type ThemeChoice } from '../theme';
 import { h, icon } from './dom';
-import { showToast } from './toast';
-
-function makeDialog(title: string, body: Node[], footer: Node[]): HTMLDialogElement {
-  const heading = h('h2', { class: 'dialog-title', tabindex: '-1' }, title);
-  const dialog = h('dialog', { class: 'dialog', 'aria-label': title },
-    h('div', { class: 'dialog-head' }, heading,
-      h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('close'), 'data-tip': t('close'), 'data-tip-pos': 'end', onclick: () => dialog.close() }, icon('close'))
-    ),
-    h('div', { class: 'dialog-body' }, ...body),
-    footer.length ? h('div', { class: 'dialog-foot' }, ...footer) : null
-  );
-  dialog.addEventListener('close', () => dialog.remove());
-  dialog.addEventListener('click', e => {
-    if (e.target === dialog) dialog.close();
-  });
-  document.body.appendChild(dialog);
-  dialog.showModal();
-  heading.focus();
-  return dialog;
-}
+import { button, field, openSheet, segmented, showToast } from './parts';
 
 export function openHelp(): void {
-  makeDialog(
-    t('helpTitle'),
-    [
+  openSheet({
+    title: t('helpTitle'),
+    body: [
       h('ol', { class: 'steps' }, ...tList('helpSteps').map(s => h('li', {}, s))),
       h('ul', { class: 'notes' }, ...tList('helpNotes').map(s => h('li', {}, s)))
-    ],
-    []
-  );
+    ]
+  });
+}
+
+/** 言語と、明るい表示・暗い表示 */
+export function openSettings(rerender: () => void): void {
+  const themeLabel: Record<ThemeChoice, string> = { system: t('themeSystem'), light: t('themeLight'), dark: t('themeDark') };
+  const lang = segmented<Lang>({
+    label: t('language'),
+    value: getLang(),
+    options: (['ja', 'en'] as const).map(l => ({ value: l, label: LANG_NAMES[l] })),
+    onChange: v => {
+      setLang(v);
+      sheet.close();
+      rerender();
+    }
+  });
+  const theme = segmented<ThemeChoice>({
+    label: t('theme'),
+    value: loadTheme(),
+    options: THEME_CHOICES.map(c => ({ value: c, label: themeLabel[c] })),
+    onChange: saveTheme
+  });
+  const sheet = openSheet({
+    title: t('settings'),
+    body: [
+      h('div', { class: 'setting' }, h('div', { class: 'setting-name' }, icon('language'), h('span', {}, t('language'))), lang.el),
+      h('div', { class: 'setting' }, h('div', { class: 'setting-name' }, icon('contrast'), h('span', {}, t('theme'))), theme.el)
+    ]
+  });
 }
 
 export function openUrlDialog(store: Store, onDone: () => void): void {
-  const input = h('input', {
-    type: 'url',
-    class: 'url-field',
+  const input = field({
+    label: t('urlTitle'),
     placeholder: t('urlPlaceholder'),
-    'aria-label': t('urlTitle'),
-    autocomplete: 'off',
-    spellcheck: 'false'
+    icon: 'link',
+    type: 'url',
+    inputMode: 'url',
+    name: 'search-streamkit-url',
+    onInput: () => input.setError(false),
+    onEnter: () => apply()
   });
-  const finish = (dialog: HTMLDialogElement) => {
+  const finish = () => {
     store.setUi(u => (u.onboarded = true));
-    dialog.close();
+    sheet.close();
     onDone();
   };
   const apply = () => {
-    const result = parseStreamKitUrl(input.value);
+    const result = parseStreamKitUrl(input.input.value);
     if (!result.ok) {
-      input.setAttribute('aria-invalid', 'true');
-      showToast(t(result.reason === 'notStreamKit' ? 'errUrlNotStreamKit' : 'errUrlInvalid'));
+      input.setError(true);
+      showToast(t(result.reason === 'notStreamKit' ? 'errUrlNotStreamKit' : 'errUrlInvalid'), { tone: 'error' });
       return;
     }
     if (result.found === 0) {
-      showToast(t('urlNoParams'));
+      showToast(t('urlNoParams'), { tone: 'error' });
       return;
     }
     store.change(s => result.apply(s));
     showToast(t('urlApplied', result.found));
-    finish(dialog);
+    finish();
   };
-  input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.isComposing) {
-      e.preventDefault();
-      apply();
+  const sheet = openSheet({
+    title: t('urlTitle'),
+    body: [input.el],
+    actions: [button({ label: t('urlSkip'), variant: 'text', onClick: finish }), button({ label: t('urlRead'), onClick: apply })],
+    focus: () => input.input,
+    onClose: () => {
+      if (!store.ui.onboarded) store.setUi(u => (u.onboarded = true));
     }
   });
-  const dialog = makeDialog(t('urlTitle'), [input], [
-    h('button', { type: 'button', class: 'btn', onclick: () => finish(dialog) }, t('urlSkip')),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: apply }, t('urlRead'))
-  ]);
-  dialog.addEventListener('close', () => {
-    if (!store.ui.onboarded) store.setUi(u => (u.onboarded = true));
-  });
-  input.focus();
-}
-
-export function openConfirm(title: string, body: string, confirmLabel: string, onConfirm: () => void): void {
-  const dialog = makeDialog(title, [h('p', {}, body)], [
-    h('button', { type: 'button', class: 'btn', onclick: () => dialog.close() }, t('cancel')),
-    h('button', {
-      type: 'button',
-      class: 'btn btn-danger',
-      onclick: () => {
-        dialog.close();
-        onConfirm();
-      }
-    }, confirmLabel)
-  ]);
 }

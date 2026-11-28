@@ -11,9 +11,10 @@
     "preview": "vite preview",
     "deploy": "npm run build && gh-pages -d docs",
     "bundle-offline": "npm run build:offline",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && node scripts/check-parts.mjs",
     "icons": "node scripts/gen-icons.mjs",
-    "test": "esbuild test/css.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.test-build/css.test.mjs && node .test-build/css.test.mjs"
+    "test": "esbuild test/css.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.test-build/css.test.mjs && node .test-build/css.test.mjs",
+    "check:parts": "node scripts/check-parts.mjs"
   },
   "devDependencies": {
     "@material-symbols/svg-400": "^0.49.0",

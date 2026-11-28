@@ -48,31 +48,6 @@ export function icon(name: IconName, className = 'ico'): SVGSVGElement {
   return svg;
 }
 
-export interface IconButtonOptions {
-  tip: string;
-  onClick: (e: MouseEvent) => void;
-  /** ツールチップを出す向き。端のボタンは画面の外に出ないよう揃える */
-  tipPos?: 'center' | 'end' | 'start' | 'up' | 'up-end';
-  className?: string;
-  disabled?: boolean;
-  pressed?: boolean;
-}
-
-/** アイコンだけのボタン。ツールチップ（data-tip）と aria-label を付ける */
-export function iconButton(name: IconName, opts: IconButtonOptions): HTMLButtonElement {
-  const btn = h('button', {
-    type: 'button',
-    class: `icon-btn ${opts.className ?? ''}`.trim(),
-    'data-tip': opts.tip,
-    'data-tip-pos': opts.tipPos ?? 'center',
-    'aria-label': opts.tip,
-    'aria-pressed': opts.pressed === undefined ? null : String(opts.pressed),
-    disabled: opts.disabled,
-    onclick: (e: Event) => opts.onClick(e as MouseEvent)
-  }, icon(name));
-  return btn;
-}
-
 export function clear(el: Element): void {
   el.replaceChildren();
 }

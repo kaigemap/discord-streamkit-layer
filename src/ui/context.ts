@@ -6,5 +6,8 @@ export interface AppContext {
   copyCss(): Promise<void>;
   currentCss(): string;
   openUrlDialog(): void;
-  confirmReset(): void;
+  /** 初期化する。「元に戻す」付きの通知を出すので、確認は出さない */
+  reset(): void;
+  /** 言語が変わったとき、画面全体を描き直す */
+  rerender(): void;
 }

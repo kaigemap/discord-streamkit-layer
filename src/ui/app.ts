@@ -2,22 +2,26 @@ import { generateCss } from '../css/generate';
 import { createDefaultSettings } from '../state/defaults';
 import { Store } from '../state/store';
 import type { TabId } from '../state/types';
-import { LANG_NAMES, LANG_SHORT, getLang, setLang, t, type Lang } from '../i18n';
+import { t } from '../i18n';
+import { applyTheme, followSystemTheme } from '../theme';
 import { renderLookPanel } from './appearance';
 import type { AppContext } from './context';
-import { segment } from './controls';
-import { openConfirm, openHelp, openUrlDialog } from './dialogs';
-import { h, icon, iconButton } from './dom';
+import { openHelp, openSettings, openUrlDialog } from './dialogs';
+import { h } from './dom';
 import { renderExportPanel, type ExportPanel } from './export';
+import type { IconName } from './icons.generated';
 import { renderMembersPanel } from './members';
+import { button, dock, iconButton, menu, playSwap, showToast, tabs, type DockPart, type TabsPart } from './parts';
 import { PreviewPane } from './preview-pane';
-import { showToast } from './toast';
 
-const TABS: Array<{ id: TabId; icon: Parameters<typeof icon>[0]; label: () => string }> = [
+const TABS: Array<{ id: TabId; icon: IconName; label: () => string }> = [
   { id: 'members', icon: 'group', label: () => t('tabMembers') },
   { id: 'look', icon: 'tune', label: () => t('tabLook') },
   { id: 'export', icon: 'code', label: () => t('tabExport') }
 ];
+
+/** この幅（px）以上は、左に編集パネル・右にプレビュー。それより狭いときは Dock */
+const WIDE = 900;
 
 async function writeClipboard(text: string): Promise<void> {
   try {
@@ -26,7 +30,7 @@ async function writeClipboard(text: string): Promise<void> {
   } catch {
     /* 権限がない環境（file:// など）では、選択してコピーする方法に切り替える */
   }
-  const area = h('textarea', { class: 'visually-hidden', 'aria-hidden': 'true', tabindex: '-1' });
+  const area = h('textarea', { class: 'visually-hidden', 'aria-hidden': 'true', tabindex: '-1' }); // parts-ok: コピー用の画面に出さない領域
   area.value = text;
   document.body.appendChild(area);
   area.select();
@@ -36,9 +40,12 @@ async function writeClipboard(text: string): Promise<void> {
 }
 
 export function startApp(root: HTMLElement): void {
+  applyTheme();
+  followSystemTheme();
   const store = new Store();
   let css = generateCss(store.settings);
   let exportPanel: ExportPanel | null = null;
+  const wide = matchMedia(`(min-width: ${WIDE}px)`);
 
   const ctx: AppContext = {
     store,
@@ -48,54 +55,67 @@ export function startApp(root: HTMLElement): void {
         await writeClipboard(css);
         showToast(t('copied'));
       } catch {
-        showToast(t('copyFailed'));
+        showToast(t('copyFailed'), { tone: 'error' });
       }
     },
     openUrlDialog: () => openUrlDialog(store, () => undefined),
-    confirmReset: () =>
-      openConfirm(t('resetTitle'), t('resetBody'), t('reset'), () => {
-        store.replace(createDefaultSettings());
-        showToast(t('resetDone'), { label: t('undo'), onClick: () => store.undo() });
-      })
+    reset() {
+      store.replace(createDefaultSettings());
+      showToast(t('resetDone'), { action: { label: t('undo'), run: () => store.undo() } });
+    },
+    rerender: () => renderAll()
   };
 
   const preview = new PreviewPane(ctx);
-  const topbar = h('header', { class: 'topbar' });
-  const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const appbarActions = h('div', { class: 'appbar-actions' });
+  const appbar = h('header', { class: 'appbar' }, h('div', { class: 'appbar-inner' }, h('h1', { class: 'appbar-title brand' }, t('appName')), appbarActions));
   const panel = h('div', { class: 'panel', 'data-scroll': '', role: 'tabpanel' });
-  const editor = h('section', { class: 'editor' }, tabs, panel);
+  const editor = h('section', { class: 'editor' });
   const workspace = h('div', { class: 'workspace' }, editor, preview.element);
-  root.replaceChildren(topbar, workspace);
+
+  const dockItems = () => TABS.map(tab => ({ id: tab.id, icon: tab.icon, label: tab.label() }));
+  const bottomDock: DockPart<TabId> = dock<TabId>({
+    items: dockItems(),
+    label: t('dockLabel'),
+    active: store.ui.tab,
+    onSelect: id => store.setUi(u => (u.tab = id), 'structure'),
+    fit: preview.fit,
+    visual: preview.element
+  });
+  preview.onBackgroundTap = () => bottomDock.close();
+  root.replaceChildren(appbar, workspace, bottomDock.bar, bottomDock.drawer);
   preview.mounted();
 
+  let tabsPart: TabsPart<TabId>;
   let undoBtn: HTMLButtonElement;
   let redoBtn: HTMLButtonElement;
+  let shownTab: TabId | null = null;
+
+  /** 広いときは左の編集パネル、狭いときは Dock のシートの中に、同じパネルを置く */
+  function place(): void {
+    const isWide = wide.matches;
+    bottomDock.setEnabled(!isWide);
+    preview.element.classList.toggle('no-dock', isWide);
+    if (isWide) editor.append(panel);
+    else bottomDock.body.append(panel);
+  }
+  const scroller = (): HTMLElement => (wide.matches ? panel : bottomDock.body);
 
   function renderTopbar(): void {
-    undoBtn = iconButton('undo', { tip: t('undo'), tipPos: 'center', onClick: () => store.undo() });
-    redoBtn = iconButton('redo', { tip: t('redo'), tipPos: 'center', onClick: () => store.redo() });
-    const lang = segment<Lang>(
-      [
-        { value: 'ja', label: LANG_NAMES.ja, short: LANG_SHORT.ja },
-        { value: 'en', label: LANG_NAMES.en, short: LANG_SHORT.en }
-      ],
-      getLang(),
-      v => {
-        setLang(v);
-        renderAll();
-      },
-      t('language')
-    );
-    lang.classList.add('lang');
-    topbar.replaceChildren(
-      h('h1', { class: 'brand' }, t('appName')),
-      h('div', { class: 'topbar-spacer' }),
-      iconButton('link', { tip: t('importUrl'), tipPos: 'center', onClick: () => ctx.openUrlDialog() }),
+    undoBtn = iconButton({ icon: 'undo', label: t('undo'), tipAlign: 'center', onClick: () => store.undo() });
+    redoBtn = iconButton({ icon: 'redo', label: t('redo'), tipAlign: 'center', onClick: () => store.redo() });
+    appbarActions.replaceChildren(
       undoBtn,
       redoBtn,
-      iconButton('help', { tip: t('help'), tipPos: 'center', onClick: () => openHelp() }),
-      lang,
-      h('button', { type: 'button', class: 'btn btn-primary copy-btn', onclick: () => void ctx.copyCss() }, icon('content_copy'), h('span', {}, t('copyCss')))
+      menu({
+        label: t('more'),
+        items: () => [
+          { label: t('importUrl'), icon: 'link', onSelect: () => ctx.openUrlDialog() },
+          { label: t('help'), icon: 'help', onSelect: () => openHelp() },
+          { label: t('settings'), icon: 'settings', onSelect: () => openSettings(() => ctx.rerender()) }
+        ]
+      }),
+      button({ label: t('copyCss'), icon: 'content_copy', className: 'copy-btn', onClick: () => void ctx.copyCss() })
     );
     updateHistoryButtons();
   }
@@ -106,21 +126,20 @@ export function startApp(root: HTMLElement): void {
   }
 
   function renderTabs(): void {
-    tabs.replaceChildren(
-      ...TABS.map(tab =>
-        h('button', {
-          type: 'button',
-          class: 'tab',
-          role: 'tab',
-          'aria-selected': String(store.ui.tab === tab.id),
-          onclick: () => store.setUi(u => (u.tab = tab.id), 'structure')
-        }, icon(tab.icon), h('span', {}, tab.label()))
-      )
-    );
+    tabsPart = tabs<TabId>({
+      options: TABS.map(tab => ({ value: tab.id, label: tab.label() })),
+      value: store.ui.tab,
+      onChange: id => store.setUi(u => (u.tab = id), 'structure'),
+      label: t('dockLabel')
+    });
+    editor.replaceChildren(tabsPart.el, panel);
+    bottomDock.setItems(dockItems());
+    place();
   }
 
   function renderPanel(): void {
-    const scrollTop = panel.scrollTop;
+    const box = scroller();
+    const scrollTop = box.scrollTop;
     exportPanel = null;
     let content: HTMLElement;
     if (store.ui.tab === 'members') content = renderMembersPanel(ctx);
@@ -130,7 +149,17 @@ export function startApp(root: HTMLElement): void {
       content = exportPanel.element;
     }
     panel.replaceChildren(content);
-    panel.scrollTop = scrollTop;
+    panel.setAttribute('aria-label', TABS.find(x => x.id === store.ui.tab)?.label() ?? '');
+    if (shownTab !== null && shownTab !== store.ui.tab) {
+      // 種類が変わるときは、ふわっと出し、先頭から見せる
+      if (wide.matches) playSwap(panel);
+      box.scrollTop = 0;
+    } else {
+      box.scrollTop = scrollTop;
+    }
+    shownTab = store.ui.tab;
+    tabsPart.set(store.ui.tab);
+    bottomDock.setActive(store.ui.tab);
   }
 
   function renderAll(): void {
@@ -144,7 +173,6 @@ export function startApp(root: HTMLElement): void {
   store.subscribe(kind => {
     css = generateCss(store.settings);
     if (kind === 'structure') {
-      renderTabs();
       renderPanel();
       preview.renderToolbar();
     }
@@ -152,6 +180,7 @@ export function startApp(root: HTMLElement): void {
     exportPanel?.update(css);
     updateHistoryButtons();
   });
+  wide.addEventListener('change', place);
 
   document.addEventListener('keydown', e => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;

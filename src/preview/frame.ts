@@ -28,10 +28,12 @@ export class PreviewFrame {
   readonly iframe: HTMLIFrameElement;
   private signature = '';
   private onToggle: (key: string) => void;
+  private onBackground: (() => void) | undefined;
   private pending: PreviewModel | null = null;
 
-  constructor(onToggle: (key: string) => void) {
+  constructor(onToggle: (key: string) => void, onBackground?: () => void) {
     this.onToggle = onToggle;
+    this.onBackground = onBackground;
     this.iframe = document.createElement('iframe');
     this.iframe.className = 'preview-frame';
     this.iframe.setAttribute('sandbox', 'allow-same-origin');
@@ -68,6 +70,7 @@ export class PreviewFrame {
       const li = (event.target as Element | null)?.closest?.('li[data-pk-key]');
       const key = li?.getAttribute('data-pk-key');
       if (key) this.onToggle(key);
+      else this.onBackground?.();
     });
     this.signature = '';
     if (this.pending) this.render(this.pending);

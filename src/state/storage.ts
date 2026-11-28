@@ -2,6 +2,7 @@
 const SETTINGS_KEY = 'discordpyoko:settings';
 const UI_KEY = 'discordpyoko:ui';
 const LANG_KEY = 'discordpyoko:lang';
+const THEME_KEY = 'discordpyoko:theme';
 
 export function readJson(key: string): unknown {
   try {
@@ -37,4 +38,4 @@ export function writeString(key: string, value: string): void {
   }
 }
 
-export const KEYS = { settings: SETTINGS_KEY, ui: UI_KEY, lang: LANG_KEY };
+export const KEYS = { settings: SETTINGS_KEY, ui: UI_KEY, lang: LANG_KEY, theme: THEME_KEY };

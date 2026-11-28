@@ -5,10 +5,9 @@ import type { Member } from '../state/types';
 import { t } from '../i18n';
 import { placeholderAvatar } from '../preview/frame';
 import type { AppContext } from './context';
-import { toggleRow } from './controls';
-import { h, icon, iconButton } from './dom';
+import { h, icon } from './dom';
 import { fileToAvatar } from './files';
-import { showToast } from './toast';
+import { avatarButton, button, colorSwatch, field, filePicker, iconButton, showToast, switchRow } from './parts';
 
 const expandedUrl = new Set<string>();
 
@@ -16,12 +15,9 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
   const { store } = ctx;
   const list = h('ul', { class: 'members' });
 
-  const fileInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', class: 'visually-hidden', tabindex: '-1' });
   let pickKey = '';
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    fileInput.value = '';
-    if (!file || !pickKey) return;
+  const picker = filePicker('image/png,image/jpeg,image/gif,image/webp', async file => {
+    if (!pickKey) return;
     const key = pickKey;
     try {
       const data = await fileToAvatar(file);
@@ -30,22 +26,21 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
         if (m) m.avatar = data;
       });
     } catch (err) {
-      showToast(t((err as Error).message === 'tooBig' ? 'errImageTooBig' : 'errImageInvalid'));
+      showToast(t((err as Error).message === 'tooBig' ? 'errImageTooBig' : 'errImageInvalid'), { tone: 'error' });
     }
   });
 
   // --- 追加欄
-  const addInput = h('input', {
-    type: 'text',
-    class: 'add-input',
-    inputmode: 'numeric',
-    autocomplete: 'off',
-    spellcheck: 'false',
-    placeholder: t('addIdPlaceholder'),
-    'aria-label': t('addIdPlaceholder')
+  const addInput = field({
+    label: t('addIdPlaceholder'),
+    icon: 'person_add',
+    inputMode: 'numeric',
+    className: 'add-field',
+    onInput: () => addInput.setError(false),
+    onEnter: () => addMembers()
   });
   const addMembers = () => {
-    const tokens = addInput.value.split(/[\s,、]+/).filter(Boolean);
+    const tokens = addInput.input.value.split(/[\s,、]+/).filter(Boolean);
     if (tokens.length === 0) return;
     const existing = new Set(store.settings.members.map(m => m.id));
     const added: string[] = [];
@@ -62,32 +57,21 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
       added.push(tok);
     }
     if (error) {
-      showToast(t(error));
-      addInput.setAttribute('aria-invalid', 'true');
+      showToast(t(error), { tone: 'error' });
+      addInput.setError(true);
       return;
     }
     if (store.settings.members.length + added.length > LIMITS.members[1]) {
-      showToast(t('errMembersMax', LIMITS.members[1]));
+      showToast(t('errMembersMax', LIMITS.members[1]), { tone: 'error' });
       return;
     }
     store.change(s => {
       for (const id of added) s.members.push(createMember(id, s.members.length));
     });
     // 再描画後に追加欄へ戻す
-    queueMicrotask(() => document.querySelector<HTMLInputElement>('.add-input')?.focus());
+    queueMicrotask(() => document.querySelector<HTMLInputElement>('.add-field input')?.focus());
   };
-  addInput.addEventListener('input', () => addInput.removeAttribute('aria-invalid'));
-  addInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.isComposing) {
-      e.preventDefault();
-      addMembers();
-    }
-  });
-  const addRow = h('div', { class: 'add-row' },
-    icon('person_add', 'ico add-ico'),
-    addInput,
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: addMembers }, t('add'))
-  );
+  const addRow = h('div', { class: 'add-row' }, addInput.el, button({ label: t('add'), icon: 'add', onClick: addMembers }));
 
   // --- 並べ替え
   const move = (key: string, delta: number) => {
@@ -113,7 +97,7 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
 
   const memberRow = (m: Member, index: number, total: number): HTMLElement => {
     const row = h('li', { class: `member${m.hidden ? ' is-hidden' : ''}`, 'data-key': m.key });
-    const handle = h('button', { type: 'button', class: 'handle', 'data-tip': t('dragHandle'), 'data-tip-pos': 'start', 'aria-label': t('dragHandle') }, icon('drag_indicator'));
+    const handle = iconButton({ icon: 'drag_indicator', label: t('dragHandle'), tipAlign: 'start', className: 'handle' });
     handle.addEventListener('pointerdown', () => (row.draggable = true));
     handle.addEventListener('pointerup', () => (row.draggable = false));
     handle.addEventListener('keydown', e => {
@@ -156,100 +140,94 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
       moveTo(key, after ? index + 1 : index);
     });
 
-    const thumb = h('img', { class: 'thumb', alt: '', src: sanitizeAvatar(m.avatar) || placeholderAvatar(m.id || m.key) });
-    const avatarBtn = h('button', {
-      type: 'button',
-      class: 'avatar-btn',
-      'data-tip': t('avatarPick'),
-      'data-tip-pos': 'start',
-      'aria-label': t('avatarPick'),
-      onclick: () => {
+    const avatar = avatarButton({
+      label: t('avatarPick'),
+      src: sanitizeAvatar(m.avatar) || placeholderAvatar(m.id || m.key),
+      onClick: () => {
         pickKey = m.key;
-        fileInput.click();
+        picker.open();
       }
-    }, thumb);
+    });
 
-    const nameInput = h('input', {
-      type: 'text',
-      class: 'name-input',
+    const nameInput = field({
+      label: t('namePlaceholder'),
       value: m.name,
-      maxlength: NAME_MAX,
-      placeholder: t('namePlaceholder'),
-      'aria-label': t('namePlaceholder'),
-      autocomplete: 'off'
-    });
-    nameInput.addEventListener('input', () => {
-      const v = sanitizeText(nameInput.value, NAME_MAX);
-      store.edit(s => {
-        const x = s.members.find(y => y.key === m.key);
-        if (x) x.name = v;
-      });
+      maxLength: NAME_MAX,
+      name: 'search-member-name',
+      onInput: value => {
+        const v = sanitizeText(value, NAME_MAX);
+        store.edit(s => {
+          const x = s.members.find(y => y.key === m.key);
+          if (x) x.name = v;
+        });
+      }
     });
 
-    const color = h('input', { type: 'color', class: 'swatch', value: m.color, 'aria-label': t('memberColor') });
-    color.addEventListener('input', () => {
-      store.edit(s => {
-        const x = s.members.find(y => y.key === m.key);
-        if (x) x.color = color.value;
-      });
+    const color = colorSwatch({
+      label: t('memberColor'),
+      value: m.color,
+      onInput: v =>
+        store.edit(s => {
+          const x = s.members.find(y => y.key === m.key);
+          if (x) x.color = v;
+        })
     });
 
-    const idInput = h('input', {
-      type: 'text',
-      class: 'id-input',
+    const idInput = field({
+      label: t('idPlaceholder'),
       value: m.id,
-      inputmode: 'numeric',
-      maxlength: 25,
-      placeholder: t('idPlaceholder'),
-      'aria-label': t('idPlaceholder'),
-      autocomplete: 'off',
-      spellcheck: 'false'
+      inputMode: 'numeric',
+      maxLength: 25,
+      name: 'search-member-id',
+      onInput: (_value, input) => {
+        input.value = input.value.replace(/\D/g, '');
+        validateId();
+        store.edit(s => {
+          const x = s.members.find(y => y.key === m.key);
+          if (x) x.id = input.value;
+        });
+      }
     });
-    const validateId = () => {
-      const dup = store.settings.members.some(x => x.key !== m.key && x.id && x.id === idInput.value);
-      idInput.setAttribute('aria-invalid', String(dup || idInput.value === ''));
-    };
-    idInput.addEventListener('input', () => {
-      idInput.value = idInput.value.replace(/\D/g, '');
-      validateId();
-      store.edit(s => {
-        const x = s.members.find(y => y.key === m.key);
-        if (x) x.id = idInput.value;
-      });
-    });
+    function validateId(): void {
+      const v = idInput.input.value;
+      const dup = store.settings.members.some(x => x.key !== m.key && x.id && x.id === v);
+      idInput.setError(dup || v === '');
+    }
     validateId();
 
-    const urlRow = h('div', { class: 'm-url' });
+    const urlRow = h('div', { class: 'member-url' });
     if (expandedUrl.has(m.key)) {
-      const urlInput = h('input', {
-        type: 'url',
-        class: 'url-input',
-        value: m.avatar.startsWith('data:') ? '' : m.avatar,
+      const urlInput = field({
+        label: t('avatarUrl'),
         placeholder: t('avatarUrlPlaceholder'),
-        'aria-label': t('avatarUrl'),
-        autocomplete: 'off',
-        spellcheck: 'false'
-      });
-      urlInput.addEventListener('change', () => {
-        const v = sanitizeAvatar(urlInput.value);
-        if (urlInput.value.trim() && !v) {
-          showToast(t('errUrlInvalid'));
-          urlInput.setAttribute('aria-invalid', 'true');
-          return;
+        icon: 'link',
+        type: 'url',
+        inputMode: 'url',
+        value: m.avatar.startsWith('data:') ? '' : m.avatar,
+        onInput: () => urlInput.setError(false),
+        onChange: value => {
+          const v = sanitizeAvatar(value);
+          if (value.trim() && !v) {
+            showToast(t('errUrlInvalid'), { tone: 'error' });
+            urlInput.setError(true);
+            return;
+          }
+          urlInput.setError(false);
+          store.change(s => {
+            const x = s.members.find(y => y.key === m.key);
+            if (x) x.avatar = v;
+          });
         }
-        urlInput.removeAttribute('aria-invalid');
-        store.change(s => {
-          const x = s.members.find(y => y.key === m.key);
-          if (x) x.avatar = v;
-        });
       });
-      urlRow.append(urlInput);
+      urlRow.append(urlInput.el);
     }
 
-    const actions = h('div', { class: 'm-actions' },
-      iconButton('link', {
-        tip: t('avatarUrl'),
-        tipPos: 'up',
+    const actions = h(
+      'div',
+      { class: 'member-actions' },
+      iconButton({
+        icon: 'link',
+        label: t('avatarUrl'),
         pressed: expandedUrl.has(m.key),
         onClick: () => {
           if (expandedUrl.has(m.key)) expandedUrl.delete(m.key);
@@ -258,9 +236,9 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
         }
       }),
       m.avatar
-        ? iconButton('image', {
-            tip: t('avatarClear'),
-            tipPos: 'up',
+        ? iconButton({
+            icon: 'image',
+            label: t('avatarClear'),
             onClick: () =>
               store.change(s => {
                 const x = s.members.find(y => y.key === m.key);
@@ -268,11 +246,11 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
               })
           })
         : null,
-      iconButton('arrow_upward', { tip: t('moveUp'), tipPos: 'up', disabled: index === 0, onClick: () => move(m.key, -1) }),
-      iconButton('arrow_downward', { tip: t('moveDown'), tipPos: 'up', disabled: index === total - 1, onClick: () => move(m.key, 1) }),
-      iconButton(m.hidden ? 'visibility_off' : 'visibility', {
-        tip: m.hidden ? t('show') : t('hide'),
-        tipPos: 'up',
+      iconButton({ icon: 'arrow_upward', label: t('moveUp'), disabled: index === 0, onClick: () => move(m.key, -1) }),
+      iconButton({ icon: 'arrow_downward', label: t('moveDown'), disabled: index === total - 1, onClick: () => move(m.key, 1) }),
+      iconButton({
+        icon: m.hidden ? 'visibility_off' : 'visibility',
+        label: m.hidden ? t('show') : t('hide'),
         pressed: m.hidden,
         onClick: () =>
           store.change(s => {
@@ -280,12 +258,12 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
             if (x) x.hidden = !x.hidden;
           })
       }),
-      iconButton('content_copy', {
-        tip: t('duplicate'),
-        tipPos: 'up',
+      iconButton({
+        icon: 'content_copy',
+        label: t('duplicate'),
         onClick: () => {
           if (store.settings.members.length >= LIMITS.members[1]) {
-            showToast(t('errMembersMax', LIMITS.members[1]));
+            showToast(t('errMembersMax', LIMITS.members[1]), { tone: 'error' });
             return;
           }
           store.change(s => {
@@ -297,38 +275,36 @@ export function renderMembersPanel(ctx: AppContext): HTMLElement {
           showToast(t('duplicated'));
         }
       }),
-      iconButton('delete', {
-        tip: t('remove'),
-        tipPos: 'up-end',
-        className: 'danger',
+      iconButton({
+        icon: 'delete',
+        label: t('remove'),
+        danger: true,
         onClick: () => {
           store.change(s => {
             s.members = s.members.filter(y => y.key !== m.key);
           });
-          showToast(t('deleted'), { label: t('undo'), onClick: () => store.undo() });
+          showToast(t('deleted'), { action: { label: t('undo'), run: () => store.undo() } });
         }
       })
     );
 
-    row.append(
-      h('div', { class: 'm-main' }, handle, avatarBtn, nameInput, color),
-      h('div', { class: 'm-sub' }, idInput, actions),
-      urlRow
-    );
+    row.append(h('div', { class: 'member-main' }, handle, avatar.el, nameInput.el, color), h('div', { class: 'member-sub' }, idInput.el, actions), urlRow);
     return row;
   };
 
   const { members } = store.settings;
   if (members.length === 0) {
-    list.append(h('li', { class: 'empty' }, t('membersEmpty')));
+    list.append(h('li', { class: 'empty' }, icon('group'), h('p', {}, t('membersEmpty'))));
   } else {
     members.forEach((m, i) => list.append(memberRow(m, i, members.length)));
   }
 
-  return h('div', { class: 'panel-body' },
+  return h(
+    'div',
+    { class: 'panel-body' },
     addRow,
-    toggleRow(t('showUnregistered'), store.settings.showUnregistered, v => store.edit(s => (s.showUnregistered = v))),
+    switchRow({ label: t('showUnregistered'), checked: store.settings.showUnregistered, onChange: v => store.edit(s => (s.showUnregistered = v)) }),
     list,
-    fileInput
+    picker.el
   );
 }
