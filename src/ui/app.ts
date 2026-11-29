@@ -2,7 +2,7 @@ import { generateCss } from '../css/generate';
 import { createDefaultSettings } from '../state/defaults';
 import { Store } from '../state/store';
 import type { TabId } from '../state/types';
-import { t } from '../i18n';
+import { LANG_NAMES, LANG_SHORT, getLang, setLang, t, type Lang } from '../i18n';
 import { applyTheme, followSystemTheme } from '../theme';
 import { renderLookPanel } from './appearance';
 import type { AppContext } from './context';
@@ -11,7 +11,7 @@ import { h } from './dom';
 import { renderExportPanel, type ExportPanel } from './export';
 import type { IconName } from './icons.generated';
 import { renderMembersPanel, resetMembersView, takeMembersScroll } from './members';
-import { button, dock, iconButton, menu, playSwap, showToast, tabs, type DockPart, type TabsPart } from './parts';
+import { button, dock, iconButton, playSwap, showToast, tabs, type DockPart, type TabsPart } from './parts';
 import { PreviewPane } from './preview-pane';
 
 const TABS: Array<{ id: TabId; icon: IconName; label: () => string }> = [
@@ -89,6 +89,7 @@ export function startApp(root: HTMLElement): void {
   let tabsPart: TabsPart<TabId>;
   let undoBtn: HTMLButtonElement;
   let redoBtn: HTMLButtonElement;
+  let langBtn: HTMLButtonElement;
   let shownTab: TabId | null = null;
 
   /** 広いときは左の編集パネル、狭いときは Dock のシートの中に、同じパネルを置く */
@@ -102,19 +103,27 @@ export function startApp(root: HTMLElement): void {
   const scroller = (): HTMLElement => (wide.matches ? panel : bottomDock.body);
 
   function renderTopbar(): void {
-    undoBtn = iconButton({ icon: 'undo', label: t('undo'), tipAlign: 'center', onClick: () => store.undo() });
+    undoBtn = iconButton({ icon: 'undo', label: t('undo'), tipAlign: 'start', onClick: () => store.undo() });
     redoBtn = iconButton({ icon: 'redo', label: t('redo'), tipAlign: 'center', onClick: () => store.redo() });
+    const next: Lang = getLang() === 'ja' ? 'en' : 'ja';
+    langBtn = iconButton({
+      text: LANG_SHORT[getLang()],
+      label: `${t('language')}: ${LANG_NAMES[next]}`,
+      tipAlign: 'center',
+      className: 'lang-btn',
+      onClick: () => {
+        setLang(next);
+        ctx.rerender();
+        langBtn.focus({ preventScroll: true });
+      }
+    });
     appbarActions.replaceChildren(
       undoBtn,
       redoBtn,
-      menu({
-        label: t('more'),
-        items: () => [
-          { label: t('importUrl'), icon: 'link', onSelect: () => ctx.openUrlDialog() },
-          { label: t('help'), icon: 'help', onSelect: () => openHelp() },
-          { label: t('settings'), icon: 'settings', onSelect: () => openSettings(() => ctx.rerender()) }
-        ]
-      }),
+      langBtn,
+      iconButton({ icon: 'link', label: t('importUrl'), tipAlign: 'center', onClick: () => ctx.openUrlDialog() }),
+      iconButton({ icon: 'help', label: t('help'), tipAlign: 'center', onClick: () => openHelp() }),
+      iconButton({ icon: 'settings', label: t('settings'), tipAlign: 'center', onClick: () => openSettings() }),
       button({ label: t('copyCss'), icon: 'content_copy', className: 'copy-btn', onClick: () => void ctx.copyCss() })
     );
     updateHistoryButtons();

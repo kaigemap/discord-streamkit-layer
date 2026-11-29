@@ -1,6 +1,6 @@
 import { parseStreamKitUrl } from '../state/streamkit-url';
 import type { Store } from '../state/store';
-import { LANG_NAMES, getLang, setLang, t, tList, type Lang } from '../i18n';
+import { t, tList } from '../i18n';
 import { THEME_CHOICES, loadTheme, saveTheme, type ThemeChoice } from '../theme';
 import { h, icon } from './dom';
 import { button, field, openSheet, segmented, showToast } from './parts';
@@ -15,31 +15,18 @@ export function openHelp(): void {
   });
 }
 
-/** 言語と、明るい表示・暗い表示 */
-export function openSettings(rerender: () => void): void {
+/** 明るい表示・暗い表示 */
+export function openSettings(): void {
   const themeLabel: Record<ThemeChoice, string> = { system: t('themeSystem'), light: t('themeLight'), dark: t('themeDark') };
-  const lang = segmented<Lang>({
-    label: t('language'),
-    value: getLang(),
-    options: (['ja', 'en'] as const).map(l => ({ value: l, label: LANG_NAMES[l] })),
-    onChange: v => {
-      setLang(v);
-      sheet.close();
-      rerender();
-    }
-  });
   const theme = segmented<ThemeChoice>({
     label: t('theme'),
     value: loadTheme(),
     options: THEME_CHOICES.map(c => ({ value: c, label: themeLabel[c] })),
     onChange: saveTheme
   });
-  const sheet = openSheet({
+  openSheet({
     title: t('settings'),
-    body: [
-      h('div', { class: 'setting' }, h('div', { class: 'setting-name' }, icon('language'), h('span', {}, t('language'))), lang.el),
-      h('div', { class: 'setting' }, h('div', { class: 'setting-name' }, icon('contrast'), h('span', {}, t('theme'))), theme.el)
-    ]
+    body: [h('div', { class: 'setting' }, h('div', { class: 'setting-name' }, icon('contrast'), h('span', {}, t('theme'))), theme.el)]
   });
 }
 

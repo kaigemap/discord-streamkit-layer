@@ -2,7 +2,10 @@ import { h, icon } from '../dom';
 import type { IconName } from '../icons.generated';
 
 export interface IconButtonOptions {
-  icon: IconName;
+  /** アイコン。text と、どちらか一方 */
+  icon?: IconName;
+  /** アイコンの代わりに出す短い文字（現在の言語など。2 文字ほど） */
+  text?: string;
   /** 操作の名前。aria-label と、hover・キーボードのフォーカスで出る吹き出し（data-tip）の両方になる */
   label: string;
   onClick?: (e: MouseEvent) => void;
@@ -28,6 +31,6 @@ export function iconButton(o: IconButtonOptions): HTMLButtonElement {
       disabled: o.disabled,
       onclick: o.onClick ? (e: Event) => o.onClick?.(e as MouseEvent) : null
     },
-    icon(o.icon)
+    o.text !== undefined ? h('span', { class: 'icon-btn-text' }, o.text) : o.icon ? icon(o.icon) : null
   );
 }

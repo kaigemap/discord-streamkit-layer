@@ -173,6 +173,7 @@ a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; 
   cursor: pointer;
 }
 
+.icon-btn-text { font-size: var(--fs-sub); letter-spacing: 0.02em; }
 .ico { width: 20px; height: 20px; fill: currentColor; flex: none; }
 
 /* ---- 画面の枠 ---- */
@@ -834,9 +835,16 @@ body { height: 100dvh; overflow: hidden; }
   .visual { padding-bottom: 0; }
   .appbar-inner { padding-left: 20px; }
 }
+@media (max-width: 519px) {
+  /* ヘッダーの 7 つの操作（44px）が収まるよう、タイトルは読み上げ用だけ残して外す */
+  .appbar-title { font-size: 0; }
+  .appbar-inner { gap: 0; padding-left: 8px; }
+  .appbar-actions { gap: 2px; }
+}
 @media (max-width: 600px) {
   /* 狭い画面では、コピーのボタンは絵だけ（名前は読み上げ用に残す） */
   .copy-btn { width: var(--btn-h); padding: 0; }
+  .copy-btn::after { inset: calc((var(--btn-h) - var(--tap)) / 2); } /* 当たり判定を 44px 四方に */
   .copy-btn .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 420px) {
