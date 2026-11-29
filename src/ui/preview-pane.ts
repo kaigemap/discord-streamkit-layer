@@ -10,7 +10,7 @@ import { chip, iconButton, segmented, setChipPressed, type SegmentedPart } from 
 export class PreviewPane {
   /** プレビュー全体の枠（スマホでは、下の Dock の分を空ける） */
   readonly element: HTMLElement;
-  /** Dock のシートが開くと縮める箱（ステージ） */
+  /** Dock のシートが開くと縮める、プレビューの中身（iframe）。下地のステージは縮めない */
   readonly fit: HTMLElement;
   private frame: PreviewFrame;
   private stage: HTMLElement;
@@ -30,8 +30,8 @@ export class PreviewPane {
     this.empty = h('div', { class: 'preview-empty' }, t('previewEmpty'));
     this.stage = h('div', { class: 'stage' }, this.frame.iframe, this.empty);
     this.toolbar = h('div', { class: 'preview-toolbar' });
-    this.fit = h('div', { class: 'pane-fit' }, this.stage);
-    this.element = h('section', { class: 'visual' }, h('div', { class: 'pane-top' }, this.toolbar), this.fit);
+    this.fit = this.frame.iframe;
+    this.element = h('section', { class: 'visual' }, h('div', { class: 'pane-top' }, this.toolbar), this.stage);
     this.renderToolbar();
   }
 

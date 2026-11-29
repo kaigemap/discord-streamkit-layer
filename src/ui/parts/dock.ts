@@ -31,6 +31,7 @@ export interface DockPart<T extends string> {
 
 const DISMISS_FRACTION = 0.25; // シートの高さの 1/4 より下へ動かして離すと閉じる
 const DISMISS_VELOCITY = 0.4; // px/ms。はじくと、距離が短くても閉じる
+const MIN_SCALE = 0.45; // これより小さくすると、オーバーレイの文字が読めない。足りない分はシートの下に隠れる
 
 /**
  * フローティングのタブ。画面の下に浮かぶ細いバーに、アイコン＋短いラベルのボタンを 3〜5 個並べる。
@@ -38,7 +39,7 @@ const DISMISS_VELOCITY = 0.4; // px/ms。はじくと、距離が短くても閉
  * もう一度押すか、閉じる・Esc・プレビューを押す・シートのつかみ（上の線と見出し）を下へ動かすと戻る。
  * - シートはいつも DOM にあり、transform の transition（--dur-drawer・--ease-drawer）で出入りする。途中で止めて戻せる
  * - 項目を切り替えても、シートは出し直さない。中身だけが短く入れ替わり、高さが変わるときは上の端が滑って移る
- * - プレビュー（fit）は、シートの上の空きに収まるよう、上の端を軸に縮む
+ * - プレビューの中身（fit）は、シートの上の空きに収まるよう、左上を軸に縮む。下地（市松など）は縮めず、端まで広がったまま
  * - キーボードが出たら、シートは見えている範囲の下端に付き、押した欄が見える位置まで中身を送る。バーは隠す
  */
 export function dock<T extends string>(o: {
@@ -46,7 +47,7 @@ export function dock<T extends string>(o: {
   label: string;
   active: T;
   onSelect: (id: T) => void;
-  /** 縮めるプレビューの箱 */
+  /** 縮めるプレビューの中身（下地は縮めない。iframe など） */
   fit: HTMLElement;
   /** プレビューを置く枠（押すと閉じる） */
   visual: HTMLElement;
@@ -132,7 +133,7 @@ export function dock<T extends string>(o: {
     fitStage();
   }
 
-  /** プレビューを、上の端を動かさずに縮めて、シートの上の空きに収める（offset は、つかんで下へ動かしている分） */
+  /** プレビューの中身を、左上を動かさずに縮めて、シートの上の空きに収める（offset は、つかんで下へ動かしている分）。小さくしすぎない（MIN_SCALE） */
   function fitStage(offset = 0): void {
     const box = o.fit;
     if (openId === null || !enabled) {
@@ -140,11 +141,11 @@ export function dock<T extends string>(o: {
       return;
     }
     const drawerTop = innerHeight - drawer.offsetHeight + Math.max(0, offset);
-    const top = box.getBoundingClientRect().top; // 上の端を軸に縮めるので、縮めても上の端は動かない
+    const top = box.getBoundingClientRect().top; // 左上を軸に縮めるので、縮めても上の端は動かない
     const hgt = box.offsetHeight;
     if (hgt === 0) return;
     const room = drawerTop - top - 16;
-    const k = Math.min(1, Math.max(0.2, room / hgt));
+    const k = Math.min(1, Math.max(MIN_SCALE, room / hgt));
     box.style.transform = k < 1 ? `scale(${k})` : '';
   }
 

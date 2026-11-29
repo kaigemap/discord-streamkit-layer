@@ -10,7 +10,7 @@ import { openHelp, openSettings, openUrlDialog } from './dialogs';
 import { h } from './dom';
 import { renderExportPanel, type ExportPanel } from './export';
 import type { IconName } from './icons.generated';
-import { renderMembersPanel } from './members';
+import { renderMembersPanel, resetMembersView, takeMembersScroll } from './members';
 import { button, dock, iconButton, menu, playSwap, showToast, tabs, type DockPart, type TabsPart } from './parts';
 import { PreviewPane } from './preview-pane';
 
@@ -142,6 +142,7 @@ export function startApp(root: HTMLElement): void {
     const scrollTop = box.scrollTop;
     exportPanel = null;
     let content: HTMLElement;
+    if (shownTab === 'members' && store.ui.tab !== 'members') resetMembersView(); // 次にメンバーを開いたときは、一覧から
     if (store.ui.tab === 'members') content = renderMembersPanel(ctx);
     else if (store.ui.tab === 'look') content = renderLookPanel(ctx);
     else {
@@ -157,6 +158,8 @@ export function startApp(root: HTMLElement): void {
     } else {
       box.scrollTop = scrollTop;
     }
+    const membersScroll = store.ui.tab === 'members' ? takeMembersScroll() : null;
+    if (membersScroll !== null) box.scrollTop = membersScroll; // 一覧 ⇄ 詳細: 一覧は元の位置、詳細は先頭
     shownTab = store.ui.tab;
     tabsPart.set(store.ui.tab);
     bottomDock.setActive(store.ui.tab);

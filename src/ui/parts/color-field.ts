@@ -31,3 +31,10 @@ export function colorField(o: ColorFieldOptions): HTMLLabelElement {
   });
   return h('label', { class: 'field color-field' }, h('span', { class: 'color-label' }, o.label), value, swatch, input);
 }
+
+/** 色の小さな丸（見るだけ。一覧の行の印） */
+export function colorDot(value: string): HTMLElement {
+  const el = h('span', { class: 'color-dot', 'aria-hidden': 'true' });
+  el.style.setProperty('--swatch', value);
+  return el;
+}

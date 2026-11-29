@@ -1,19 +1,24 @@
 // 部品の見本ページ（?parts）。サンプルのデータと、最悪のデータ（長い名前・空・大量）の両方で、明暗・狭い幅の見た目を確かめる。
 import { t } from '../i18n';
 import { h, icon } from './dom';
+import { placeholderAvatar } from '../preview/frame';
 import {
+  backHeader,
   button,
   buttonLink,
   chip,
+  colorDot,
   colorField,
   field,
   iconButton,
+  listRow,
   menu,
   openSheet,
   playSwap,
   segmented,
   showToast,
   slider,
+  sortable,
   switchRow,
   tabs,
   tiles
@@ -30,6 +35,42 @@ const names: Record<Kind, string[]> = {
 
 function section(title: string, ...children: Node[]): HTMLElement {
   return h('section', { class: 'section demo-section' }, h('h2', { class: 'section-title' }, title), ...children);
+}
+
+/** メンバーの一覧（行を押すと詳細へ進む形）と並べ替え。名前は、長い・空・ID だけ、を含む */
+function memberList(names: string[]): HTMLElement {
+  const ul = h('ul', { class: 'members' });
+  names.forEach((n, i) => {
+    const id = String(111111111111111111 + i);
+    ul.append(
+      h(
+        'li',
+        { class: 'member', 'data-key': id },
+        iconButton({ icon: 'drag_indicator', label: t('dragHandle'), tipAlign: 'start', className: 'handle' }),
+        listRow({
+          title: n || id,
+          dim: i % 4 === 3,
+          leading: h('span', { class: 'row-avatar' }, h('img', { class: 'thumb', alt: '', src: placeholderAvatar(id) })),
+          // parts-ok: 色の丸に渡す見本のデータ
+          trailing: [colorDot(['#57f287', '#eb459e', '#5865f2', '#fee75c'][i % 4]), i % 4 === 3 ? h('span', { class: 'row-hidden' }, icon('visibility_off'), h('span', { class: 'visually-hidden' }, t('hiddenLabel'))) : null],
+          onClick: () => undefined
+        })
+      )
+    );
+  });
+  sortable({
+    list: ul,
+    row: '.member',
+    handle: '.handle',
+    scroller: () => null,
+    onMove: (from, to) => {
+      const rows = [...ul.children];
+      const [row] = rows.splice(from, 1);
+      rows.splice(to, 0, row);
+      ul.replaceChildren(...rows);
+    }
+  });
+  return ul;
 }
 
 export function startPartsDemo(root: HTMLElement): void {
@@ -116,11 +157,8 @@ export function startPartsDemo(root: HTMLElement): void {
       ),
       section(
         t('demoSecList'),
-        h(
-          'ul',
-          { class: 'members' },
-          ...list.map(n => h('li', { class: 'member' }, h('div', { class: 'member-main' }, field({ label: t('namePlaceholder'), value: n }).el)))
-        ),
+        backHeader({ label: t('back'), title: list[0] || '-', onBack: () => undefined }).el,
+        memberList(list),
         h('div', { class: 'empty' }, icon('group'), h('p', {}, t('membersEmpty')))
       ),
       section(

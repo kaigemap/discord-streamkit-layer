@@ -13,7 +13,7 @@ const NAMES = [
   'visibility_off', 'content_copy', 'delete', 'image', 'close', 'link', 'undo', 'redo', 'help',
   'download', 'upload_file', 'save', 'folder_open', 'group', 'palette', 'code', 'check', 'restart_alt',
   'south', 'east', 'format_align_left', 'format_align_center', 'format_align_right', 'wrap_text',
-  'grid_on', 'dark_mode', 'light_mode', 'language', 'tune', 'record_voice_over', 'mic', 'keyboard_arrow_down', 'upload', 'edit', 'info', 'warning', 'more_vert', 'settings', 'contrast'
+  'grid_on', 'dark_mode', 'light_mode', 'language', 'tune', 'record_voice_over', 'mic', 'keyboard_arrow_down', 'upload', 'edit', 'info', 'warning', 'more_vert', 'settings', 'contrast', 'arrow_back', 'chevron_right'
 ];
 
 const entries = NAMES.map(name => {

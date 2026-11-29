@@ -25,3 +25,11 @@ export function removeAfterExit(el: HTMLElement, closingClass: string, done?: ()
     reduced() ? 0 : EXIT_MS
   );
 }
+
+/** 一覧 → 詳細は右から、詳細 → 一覧は左から、短く滑って出る（transform と opacity だけ。動きを減らす設定では止まる） */
+export function playSlide(el: HTMLElement, dir: 'forward' | 'back'): void {
+  el.classList.remove('slide-forward', 'slide-back');
+  void el.offsetWidth;
+  el.classList.add(dir === 'forward' ? 'slide-forward' : 'slide-back');
+  el.addEventListener('animationend', () => el.classList.remove('slide-forward', 'slide-back'), { once: true });
+}
