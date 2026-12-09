@@ -65,5 +65,5 @@ The app UI follows `DESIGN.md`, which is based on the `new-app-template` DESIGN.
 
 - Publishing with `npm run deploy` / `wrangler` does not work in a cloud session: the proxy overwrites the saved API token in `Authorization`, which breaks the upload auth (`Authorization failed [8000013]`).
 - Preview builds are made by the Cloudflare Pages Git integration (every branch push is built and published at `https://<branch>.<project>.pages.dev`). If Git integration is not set up for this repository yet, tell the user and attach local screenshots (390px, 1440px, dark theme) to the PR instead.
-- Production publishing and merging a PR happen only after the user confirms.
+- The user does the pre-merge check. Claude may squash-merge a PR only after the user has said it may be merged (for example in a pasted decision-board answer); never otherwise. Production publishing happens only after the user confirms.
 - Background: the README of new-app-template, "PC が使えないとき（スマホだけで開発する）".
