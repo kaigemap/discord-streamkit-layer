@@ -68,6 +68,9 @@ CSP を `index.html` の meta と `public/_headers` に設定しています（`
 2. 生成された `docs/` をコミットして push
 3. GitHub Pages のソースに `docs/` を選択
 
+公開先は https://discordpyoko.pages.dev/ （Cloudflare Pages）です。`npm run deploy:cloudflare` で `dist/` を組み立て、手元の wrangler で公開します（`wrangler login` 済みであること）。GitHub に push しても、Cloudflare 側には反映されません。
+移る前の URL（https://kaigemap.github.io/discord-streamkit-layer/ ）には、同じ画面に引っ越しの案内（`src/ui/move-notice.ts`）を付けて残しています。
+
 ## ライセンス
 
 MIT License

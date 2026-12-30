@@ -2,7 +2,7 @@ import { normalizeSettings } from '../state/normalize';
 import { t } from '../i18n';
 import type { AppContext } from './context';
 import { h } from './dom';
-import { dateStamp, downloadBlob, readTextFile } from './files';
+import { dateStamp, downloadBlob, downloadSettings, readTextFile } from './files';
 import { button, buttonLink, filePicker, showToast } from './parts';
 
 export interface ExportPanel {
@@ -42,7 +42,7 @@ export function renderExportPanel(ctx: AppContext): ExportPanel {
       label: t('saveJson'),
       icon: 'save',
       variant: 'tonal',
-      onClick: () => downloadBlob(JSON.stringify({ app: 'DiscordPyoko', settings: store.settings }, null, 2), `discordpyoko-${dateStamp()}.json`)
+      onClick: () => downloadSettings(store.settings)
     }),
     button({ label: t('loadJson'), icon: 'folder_open', variant: 'tonal', onClick: picker.open }),
     button({ label: t('importUrl'), icon: 'link', variant: 'tonal', onClick: () => ctx.openUrlDialog() }),

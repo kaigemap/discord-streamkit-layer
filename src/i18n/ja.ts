@@ -110,6 +110,10 @@ export const ja = {
   reset: '初期化',
   offlineDownload: 'オフライン版をダウンロード',
 
+  moveLabel: 'URL の変更',
+  moveText: 'DiscordPyoko は discordpyoko.pages.dev に移りました。今の設定を使うときは、ここで保存し、新しいページの「エクスポート」で読み込んでください。',
+  moveOpen: '新しいページを開く',
+
   urlTitle: 'StreamKit の URL',
   urlPlaceholder: 'https://streamkit.discord.com/overlay/voice/…',
   urlRead: '読み込み',
