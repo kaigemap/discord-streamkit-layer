@@ -9,8 +9,10 @@ import type { AppContext } from './context';
 import { openHelp, openSettings, openUrlDialog } from './dialogs';
 import { h } from './dom';
 import { renderExportPanel, type ExportPanel } from './export';
+import { downloadSettings } from './files';
 import type { IconName } from './icons.generated';
 import { renderMembersPanel, resetMembersView, takeMembersScroll } from './members';
+import { createMoveNotice } from './move-notice';
 import { button, dock, iconButton, playSwap, showToast, tabs, type DockPart, type TabsPart } from './parts';
 import { PreviewPane } from './preview-pane';
 
@@ -83,7 +85,8 @@ export function startApp(root: HTMLElement): void {
     visual: preview.element
   });
   preview.onBackgroundTap = () => bottomDock.close();
-  root.replaceChildren(appbar, workspace, bottomDock.bar, bottomDock.drawer);
+  const moveNotice = createMoveNotice(() => downloadSettings(store.settings));
+  root.replaceChildren(appbar, ...(moveNotice ? [moveNotice.element] : []), workspace, bottomDock.bar, bottomDock.drawer);
   preview.mounted();
 
   let tabsPart: TabsPart<TabId>;
@@ -176,6 +179,7 @@ export function startApp(root: HTMLElement): void {
 
   function renderAll(): void {
     renderTopbar();
+    moveNotice?.render();
     renderTabs();
     renderPanel();
     preview.renderToolbar();

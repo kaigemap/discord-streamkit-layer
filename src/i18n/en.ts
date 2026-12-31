@@ -112,6 +112,10 @@ export const en: Dict = {
   reset: 'Reset',
   offlineDownload: 'Download offline version',
 
+  moveLabel: 'New URL',
+  moveText: 'DiscordPyoko has moved to discordpyoko.pages.dev. To keep your settings, save them here, then load them from "Export" on the new page.',
+  moveOpen: 'Open the new page',
+
   urlTitle: 'StreamKit URL',
   urlPlaceholder: 'https://streamkit.discord.com/overlay/voice/…',
   urlRead: 'Import',

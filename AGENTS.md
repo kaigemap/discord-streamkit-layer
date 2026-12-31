@@ -50,8 +50,9 @@ The app UI follows `DESIGN.md`, which is based on the `new-app-template` DESIGN.
 
 - Treat `index.html` and `src/` as the editable source of truth.
 - Vite builds to `docs/` via `vite.config.js`.
-- GitHub Pages should serve `docs/`, not `dist/`.
-- `dist/` is not used in this repository.
+- GitHub Pages (the old URL, which shows the move notice) should serve `docs/`, not `dist/`.
+- Cloudflare Pages (https://discordpyoko.pages.dev/) is connected to GitHub: merging to `main` publishes it, and other branches get preview builds. `npm run build:cloudflare` builds the same files into `dist/` locally. The offline zip is copied from the committed `docs/`.
+- `dist/` is only for local checks of the Cloudflare build and is ignored by Git.
 - Do not edit `docs/` directly. Change source files, then run `npm run build` so `docs/` is regenerated.
 - Run `npm run build` after changes that affect app code, CSS, HTML, or generated Pages output.
 

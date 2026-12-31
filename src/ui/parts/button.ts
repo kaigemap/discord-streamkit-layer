@@ -38,10 +38,10 @@ export function button(o: ButtonOptions): HTMLButtonElement {
 }
 
 /** リンクだが、見た目はボタン（ダウンロードなど） */
-export function buttonLink(o: ButtonOptions & { href: string; download?: string }): HTMLAnchorElement {
+export function buttonLink(o: ButtonOptions & { href: string; download?: string; newTab?: boolean }): HTMLAnchorElement {
   return h(
     'a',
-    { class: classes(o), href: o.href, download: o.download },
+    { class: classes(o), href: o.href, download: o.download, target: o.newTab ? '_blank' : null, rel: o.newTab ? 'noopener' : null },
     o.icon ? icon(o.icon) : null,
     h('span', { class: 'btn-label' }, o.label)
   );

@@ -8,6 +8,7 @@
     "build": "node scripts/build-offline.js",
     "build:pages": "vite build",
     "build:offline": "node scripts/build-offline.js",
+    "build:cloudflare": "VITE_BASE_PATH=/ VITE_OUT_DIR=dist vite build",
     "preview": "vite preview",
     "deploy": "npm run build && gh-pages -d docs",
     "bundle-offline": "npm run build:offline",

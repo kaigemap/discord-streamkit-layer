@@ -1,4 +1,5 @@
 import { AVATAR_MAX_LENGTH, FILE_MAX_BYTES } from '../state/limits';
+import type { Settings } from '../state/types';
 
 export function downloadBlob(content: string, filename: string, type = 'application/octet-stream'): void {
   // type を text/css などにすると、ブラウザが保存せずに開くことがあるので octet-stream にする
@@ -22,6 +23,11 @@ export function dateStamp(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
+
+/** 設定をファイルに保存する（「設定を読み込み」で開ける形） */
+export function downloadSettings(settings: Settings): void {
+  downloadBlob(JSON.stringify({ app: 'DiscordPyoko', settings }, null, 2), `discordpyoko-${dateStamp()}.json`);
 }
 
 export type FileError = 'tooBig' | 'invalid';

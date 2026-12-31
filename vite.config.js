@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 function serveOfflineZip() {
@@ -30,9 +30,27 @@ function serveOfflineZip() {
   }
 }
 
+// Cloudflare Pages（ルートの URL で公開）にも、docs/ にコミットしてあるオフライン版の zip を入れる。
+// 出力先が docs/ だとビルドの始めに空になるので、先に読んでおく
+function copyOfflineZip() {
+  let zip, outDir
+  return {
+    name: 'copy-offline-zip',
+    apply: 'build',
+    configResolved(config) {
+      if (config.base !== '/') return
+      outDir = resolve(config.root, config.build.outDir)
+      zip = readFileSync(resolve(config.root, 'docs/discordpyoko-offline.zip'))
+    },
+    closeBundle() {
+      if (zip) writeFileSync(resolve(outDir, 'discordpyoko-offline.zip'), zip)
+    }
+  }
+}
+
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/discord-streamkit-layer/',
-  plugins: [serveOfflineZip()],
+  plugins: [serveOfflineZip(), copyOfflineZip()],
   build: {
     outDir: process.env.VITE_OUT_DIR || 'docs',
     rollupOptions: {

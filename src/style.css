@@ -685,6 +685,11 @@ body { height: 100dvh; overflow: hidden; }
 .app { display: flex; flex-direction: column; height: 100dvh; }
 .brand { font-size: var(--fs-title); }
 .workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+/* 引っ越しの案内（移る前の URL だけ）。ヘッダーの下に、罫線で区切って出す */
+.move-notice { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 16px; position: relative; padding: 10px 60px 12px 16px; background: var(--tonal); border-bottom: 1px solid var(--rule); }
+.move-text { flex: 1 1 420px; min-width: 0; }
+.move-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.move-close { position: absolute; top: 4px; right: 8px; }
 
 /* 編集パネル: PC は左に置く。スマホでは Dock のシートの中に移す */
 .editor { display: none; }
@@ -833,7 +838,7 @@ body { height: 100dvh; overflow: hidden; }
   .workspace { flex-direction: row; }
   .editor { display: flex; flex: none; flex-direction: column; width: clamp(360px, 34vw, 460px); border-right: 1px solid var(--rule); }
   .visual { padding-bottom: 0; }
-  .appbar-inner { padding-left: 20px; }
+  .appbar-inner, .move-notice { padding-left: 20px; }
 }
 @media (max-width: 519px) {
   /* ヘッダーの 7 つの操作（44px）が収まるよう、タイトルは読み上げ用だけ残して外す */
