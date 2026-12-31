@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import { copyFileSync, createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 function serveOfflineZip() {
@@ -30,17 +30,20 @@ function serveOfflineZip() {
   }
 }
 
-// Cloudflare Pages（ルートの URL で公開）では、dist/ にもオフライン版の zip を置く。中身は docs/ にコミットしてあるものと同じ
+// Cloudflare Pages（ルートの URL で公開）にも、docs/ にコミットしてあるオフライン版の zip を入れる。
+// 出力先が docs/ だとビルドの始めに空になるので、先に読んでおく
 function copyOfflineZip() {
-  let outDir
+  let zip, outDir
   return {
     name: 'copy-offline-zip',
     apply: 'build',
     configResolved(config) {
-      if (config.base === '/') outDir = resolve(config.root, config.build.outDir)
+      if (config.base !== '/') return
+      outDir = resolve(config.root, config.build.outDir)
+      zip = readFileSync(resolve(config.root, 'docs/discordpyoko-offline.zip'))
     },
     closeBundle() {
-      if (outDir) copyFileSync(resolve('docs/discordpyoko-offline.zip'), resolve(outDir, 'discordpyoko-offline.zip'))
+      if (zip) writeFileSync(resolve(outDir, 'discordpyoko-offline.zip'), zip)
     }
   }
 }
